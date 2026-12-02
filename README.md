@@ -16,8 +16,6 @@ I build software for my own business and contribute to open source.
 
 [![Tokscale usage for Claude Code and Codex](https://tokscale.ai/api/embed/maciejdrazkowski/svg?template=minimal&color=teal)](https://tokscale.ai/u/maciejdrazkowski)
 
-[![Tokscale usage per machine](./assets/tokscale-machines.svg)](https://tokscale.ai/u/maciejdrazkowski)
-
 <!-- TOKSCALE:END -->
 
 ## GitHub activity
