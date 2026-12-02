@@ -1,0 +1,39 @@
+name: profile-cards
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/profile-cards.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: python3 -m unittest discover -s tests
+      - name: Generate activity chart
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/github_activity.py assets/github-activity.svg
+      - name: Generate machines card
+        continue-on-error: true
+        run: python3 scripts/tokscale_machines.py assets/tokscale-machines.svg
+      - name: Commit changes
+        run: |
+          if [ -n "$(git status --porcelain assets)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add assets/github-activity.svg assets/tokscale-machines.svg
+            git commit -m "Update profile cards"
+            git push
+          fi
