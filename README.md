@@ -8,13 +8,15 @@ I build software for my own business and contribute to open source.
   <img src="./assets/claude-code.svg" alt="Claude Code" height="34">
   &nbsp;
   <img src="./assets/codex.svg" alt="Codex" height="34">
+  &nbsp;
+  <img src="./assets/glm.svg" alt="GLM" height="34">
 </p>
 
 <!-- TOKSCALE:START -->
 
 ## AI coding activity
 
-[![Tokscale usage for Claude Code and Codex](https://tokscale.ai/api/embed/maciejdrazkowski/svg?template=minimal&color=teal)](https://tokscale.ai/u/maciejdrazkowski)
+[![Tokscale usage for Claude Code, Codex and GLM](https://tokscale.ai/api/embed/maciejdrazkowski/svg?template=minimal&color=teal)](https://tokscale.ai/u/maciejdrazkowski)
 
 <!-- TOKSCALE:END -->
 
