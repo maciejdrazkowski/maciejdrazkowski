@@ -77,9 +77,9 @@ class MachinesTest(unittest.TestCase):
 
     def test_order_follows_label_map(self):
         devices = self.two()["devices"]
-        labels = {"dev_other": "Netcup", LAPTOP: "Laptop"}
+        labels = {LAPTOP: "Laptop", "dev_other": "Netcup"}
         rows = tokscale_machines.ordered(devices, labels)
-        self.assertEqual([r[0] for r in rows], ["Netcup", "Laptop"])
+        self.assertEqual([r[0] for r in rows], ["Laptop", "Netcup"])
 
     def test_display_name_fallback(self):
         payload = self.one()
@@ -89,6 +89,10 @@ class MachinesTest(unittest.TestCase):
     def test_xml_escaped(self):
         svg = tokscale_machines.render(self.two(), {LAPTOP: "Laptop"})
         self.assertIn("Box &lt;&amp;&gt; \"1\"", svg)
+
+    def test_date_converted_to_utc(self):
+        self.assertEqual(tokscale_machines.fmt_date("2026-12-01T23:30:00+02:00"), "Dec 1, 2026")
+        self.assertEqual(tokscale_machines.fmt_date("2026-12-01T01:30:00+02:00"), "Nov 30, 2026")
 
     def test_formats(self):
         self.assertEqual(tokscale_machines.fmt_tokens(139903062444), "139.9B")
