@@ -1,52 +1,54 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="900" height="255" viewBox="0 0 900 255" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GitHub contributions over the last 30 days: 482 in total">
+<svg width="900" height="255" viewBox="0 0 900 255" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GitHub contributions over the last 30 days: 640 in total">
   <rect width="900" height="255" rx="12" fill="#102b2c"/>
   <line x1="48" y1="215.00" x2="876" y2="215.00" stroke="#e8e5d8" stroke-opacity="0.15"/>
   <text x="40" y="219.00" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">0</text>
-  <line x1="48" y1="119.50" x2="876" y2="119.50" stroke="#e8e5d8" stroke-opacity="0.15"/>
-  <text x="40" y="123.50" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">50</text>
+  <line x1="48" y1="151.33" x2="876" y2="151.33" stroke="#e8e5d8" stroke-opacity="0.15"/>
+  <text x="40" y="155.33" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">100</text>
+  <line x1="48" y1="87.67" x2="876" y2="87.67" stroke="#e8e5d8" stroke-opacity="0.15"/>
+  <text x="40" y="91.67" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">200</text>
   <line x1="48" y1="24.00" x2="876" y2="24.00" stroke="#e8e5d8" stroke-opacity="0.15"/>
-  <text x="40" y="28.00" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">100</text>
+  <text x="40" y="28.00" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">300</text>
   <line x1="48" y1="24.00" x2="48" y2="215.00" stroke="#e8e5d8"/>
   <line x1="48" y1="215.00" x2="876" y2="215.00" stroke="#e8e5d8"/>
-  <polygon points="48.00,215.00 48.00,205.45 76.55,195.90 105.10,96.58 133.66,153.88 162.21,180.62 190.76,209.27 219.31,215.00 247.86,215.00 276.41,193.99 304.97,209.27 333.52,213.09 362.07,211.18 390.62,201.63 419.17,207.36 447.72,215.00 476.28,215.00 504.83,209.27 533.38,213.09 561.93,186.35 590.48,209.27 619.03,186.35 647.59,205.45 676.14,203.54 704.69,211.18 733.24,171.07 761.79,109.95 790.34,186.35 818.90,215.00 847.45,31.64 876.00,52.65 876.00,215.00" fill="#5c9790" fill-opacity="0.5"/>
-  <polyline points="48.00,205.45 76.55,195.90 105.10,96.58 133.66,153.88 162.21,180.62 190.76,209.27 219.31,215.00 247.86,215.00 276.41,193.99 304.97,209.27 333.52,213.09 362.07,211.18 390.62,201.63 419.17,207.36 447.72,215.00 476.28,215.00 504.83,209.27 533.38,213.09 561.93,186.35 590.48,209.27 619.03,186.35 647.59,205.45 676.14,203.54 704.69,211.18 733.24,171.07 761.79,109.95 790.34,186.35 818.90,215.00 847.45,31.64 876.00,52.65" fill="none" stroke="#e7a36f" stroke-width="2"/>
-  <circle cx="48.00" cy="205.45" r="3" fill="#f8eee0"/>
-  <circle cx="76.55" cy="195.90" r="3" fill="#f8eee0"/>
-  <circle cx="105.10" cy="96.58" r="3" fill="#f8eee0"/>
-  <circle cx="133.66" cy="153.88" r="3" fill="#f8eee0"/>
-  <circle cx="162.21" cy="180.62" r="3" fill="#f8eee0"/>
-  <circle cx="190.76" cy="209.27" r="3" fill="#f8eee0"/>
+  <polygon points="48.00,215.00 48.00,208.63 76.55,175.53 105.10,194.63 133.66,203.54 162.21,213.09 190.76,215.00 219.31,215.00 247.86,208.00 276.41,213.09 304.97,214.36 333.52,213.73 362.07,210.54 390.62,212.45 419.17,215.00 447.72,215.00 476.28,213.09 504.83,214.36 533.38,205.45 561.93,213.09 590.48,205.45 619.03,211.82 647.59,211.18 676.14,213.73 704.69,200.36 733.24,179.98 761.79,205.45 790.34,215.00 818.90,153.88 847.45,58.38 876.00,213.73 876.00,215.00" fill="#5c9790" fill-opacity="0.5"/>
+  <polyline points="48.00,208.63 76.55,175.53 105.10,194.63 133.66,203.54 162.21,213.09 190.76,215.00 219.31,215.00 247.86,208.00 276.41,213.09 304.97,214.36 333.52,213.73 362.07,210.54 390.62,212.45 419.17,215.00 447.72,215.00 476.28,213.09 504.83,214.36 533.38,205.45 561.93,213.09 590.48,205.45 619.03,211.82 647.59,211.18 676.14,213.73 704.69,200.36 733.24,179.98 761.79,205.45 790.34,215.00 818.90,153.88 847.45,58.38 876.00,213.73" fill="none" stroke="#e7a36f" stroke-width="2"/>
+  <circle cx="48.00" cy="208.63" r="3" fill="#f8eee0"/>
+  <circle cx="76.55" cy="175.53" r="3" fill="#f8eee0"/>
+  <circle cx="105.10" cy="194.63" r="3" fill="#f8eee0"/>
+  <circle cx="133.66" cy="203.54" r="3" fill="#f8eee0"/>
+  <circle cx="162.21" cy="213.09" r="3" fill="#f8eee0"/>
+  <circle cx="190.76" cy="215.00" r="3" fill="#f8eee0"/>
   <circle cx="219.31" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="247.86" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="276.41" cy="193.99" r="3" fill="#f8eee0"/>
-  <circle cx="304.97" cy="209.27" r="3" fill="#f8eee0"/>
-  <circle cx="333.52" cy="213.09" r="3" fill="#f8eee0"/>
-  <circle cx="362.07" cy="211.18" r="3" fill="#f8eee0"/>
-  <circle cx="390.62" cy="201.63" r="3" fill="#f8eee0"/>
-  <circle cx="419.17" cy="207.36" r="3" fill="#f8eee0"/>
+  <circle cx="247.86" cy="208.00" r="3" fill="#f8eee0"/>
+  <circle cx="276.41" cy="213.09" r="3" fill="#f8eee0"/>
+  <circle cx="304.97" cy="214.36" r="3" fill="#f8eee0"/>
+  <circle cx="333.52" cy="213.73" r="3" fill="#f8eee0"/>
+  <circle cx="362.07" cy="210.54" r="3" fill="#f8eee0"/>
+  <circle cx="390.62" cy="212.45" r="3" fill="#f8eee0"/>
+  <circle cx="419.17" cy="215.00" r="3" fill="#f8eee0"/>
   <circle cx="447.72" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="476.28" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="504.83" cy="209.27" r="3" fill="#f8eee0"/>
-  <circle cx="533.38" cy="213.09" r="3" fill="#f8eee0"/>
-  <circle cx="561.93" cy="186.35" r="3" fill="#f8eee0"/>
-  <circle cx="590.48" cy="209.27" r="3" fill="#f8eee0"/>
-  <circle cx="619.03" cy="186.35" r="3" fill="#f8eee0"/>
-  <circle cx="647.59" cy="205.45" r="3" fill="#f8eee0"/>
-  <circle cx="676.14" cy="203.54" r="3" fill="#f8eee0"/>
-  <circle cx="704.69" cy="211.18" r="3" fill="#f8eee0"/>
-  <circle cx="733.24" cy="171.07" r="3" fill="#f8eee0"/>
-  <circle cx="761.79" cy="109.95" r="3" fill="#f8eee0"/>
-  <circle cx="790.34" cy="186.35" r="3" fill="#f8eee0"/>
-  <circle cx="818.90" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="847.45" cy="31.64" r="3" fill="#f8eee0"/>
-  <circle cx="876.00" cy="52.65" r="3" fill="#f8eee0"/>
-  <text x="876.00" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Dec 7</text>
-  <text x="761.79" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Dec 3</text>
-  <text x="647.59" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 29</text>
-  <text x="533.38" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 25</text>
-  <text x="419.17" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 21</text>
-  <text x="304.97" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 17</text>
-  <text x="190.76" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 13</text>
-  <text x="76.55" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 9</text>
+  <circle cx="476.28" cy="213.09" r="3" fill="#f8eee0"/>
+  <circle cx="504.83" cy="214.36" r="3" fill="#f8eee0"/>
+  <circle cx="533.38" cy="205.45" r="3" fill="#f8eee0"/>
+  <circle cx="561.93" cy="213.09" r="3" fill="#f8eee0"/>
+  <circle cx="590.48" cy="205.45" r="3" fill="#f8eee0"/>
+  <circle cx="619.03" cy="211.82" r="3" fill="#f8eee0"/>
+  <circle cx="647.59" cy="211.18" r="3" fill="#f8eee0"/>
+  <circle cx="676.14" cy="213.73" r="3" fill="#f8eee0"/>
+  <circle cx="704.69" cy="200.36" r="3" fill="#f8eee0"/>
+  <circle cx="733.24" cy="179.98" r="3" fill="#f8eee0"/>
+  <circle cx="761.79" cy="205.45" r="3" fill="#f8eee0"/>
+  <circle cx="790.34" cy="215.00" r="3" fill="#f8eee0"/>
+  <circle cx="818.90" cy="153.88" r="3" fill="#f8eee0"/>
+  <circle cx="847.45" cy="58.38" r="3" fill="#f8eee0"/>
+  <circle cx="876.00" cy="213.73" r="3" fill="#f8eee0"/>
+  <text x="876.00" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Dec 8</text>
+  <text x="761.79" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Dec 4</text>
+  <text x="647.59" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 30</text>
+  <text x="533.38" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 26</text>
+  <text x="419.17" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 22</text>
+  <text x="304.97" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 18</text>
+  <text x="190.76" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 14</text>
+  <text x="76.55" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Nov 10</text>
 </svg>
