@@ -1,48 +1,54 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="900" height="255" viewBox="0 0 900 255" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GitHub contributions over the last 30 days: 1063 in total">
+<svg width="900" height="255" viewBox="0 0 900 255" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GitHub contributions over the last 30 days: 1068 in total; the axis is capped at 200, higher days are drawn at the top with their value">
   <rect width="900" height="255" rx="12" fill="#102b2c"/>
   <line x1="48" y1="215.00" x2="876" y2="215.00" stroke="#e8e5d8" stroke-opacity="0.15"/>
   <text x="40" y="219.00" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">0</text>
-  <line x1="48" y1="151.33" x2="876" y2="151.33" stroke="#e8e5d8" stroke-opacity="0.15"/>
-  <text x="40" y="155.33" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">200</text>
-  <line x1="48" y1="87.67" x2="876" y2="87.67" stroke="#e8e5d8" stroke-opacity="0.15"/>
-  <text x="40" y="91.67" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">400</text>
+  <line x1="48" y1="167.25" x2="876" y2="167.25" stroke="#e8e5d8" stroke-opacity="0.15"/>
+  <text x="40" y="171.25" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">50</text>
+  <line x1="48" y1="119.50" x2="876" y2="119.50" stroke="#e8e5d8" stroke-opacity="0.15"/>
+  <text x="40" y="123.50" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">100</text>
+  <line x1="48" y1="71.75" x2="876" y2="71.75" stroke="#e8e5d8" stroke-opacity="0.15"/>
+  <text x="40" y="75.75" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">150</text>
   <line x1="48" y1="24.00" x2="876" y2="24.00" stroke="#e8e5d8" stroke-opacity="0.15"/>
-  <text x="40" y="28.00" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">600</text>
+  <text x="40" y="28.00" fill="#e8e5d8" font-size="11" text-anchor="end" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">200</text>
   <line x1="48" y1="24.00" x2="48" y2="215.00" stroke="#e8e5d8"/>
   <line x1="48" y1="215.00" x2="876" y2="215.00" stroke="#e8e5d8"/>
-  <polygon points="48.00,215.00 48.00,204.81 76.55,209.27 105.10,214.04 133.66,215.00 162.21,215.00 190.76,211.50 219.31,214.04 247.86,214.68 276.41,214.36 304.97,212.77 333.52,213.73 362.07,215.00 390.62,215.00 419.17,214.04 447.72,214.68 476.28,210.22 504.83,214.04 533.38,210.22 561.93,213.41 590.48,213.09 619.03,214.36 647.59,207.68 676.14,197.49 704.69,210.22 733.24,215.00 761.79,183.80 790.34,64.75 818.90,213.09 847.45,160.57 876.00,185.71 876.00,215.00" fill="#5c9790" fill-opacity="0.5"/>
-  <polyline points="48.00,204.81 76.55,209.27 105.10,214.04 133.66,215.00 162.21,215.00 190.76,211.50 219.31,214.04 247.86,214.68 276.41,214.36 304.97,212.77 333.52,213.73 362.07,215.00 390.62,215.00 419.17,214.04 447.72,214.68 476.28,210.22 504.83,214.04 533.38,210.22 561.93,213.41 590.48,213.09 619.03,214.36 647.59,207.68 676.14,197.49 704.69,210.22 733.24,215.00 761.79,183.80 790.34,64.75 818.90,213.09 847.45,160.57 876.00,185.71" fill="none" stroke="#e7a36f" stroke-width="2"/>
-  <circle cx="48.00" cy="204.81" r="3" fill="#f8eee0"/>
-  <circle cx="76.55" cy="209.27" r="3" fill="#f8eee0"/>
-  <circle cx="105.10" cy="214.04" r="3" fill="#f8eee0"/>
+  <polygon points="48.00,215.00 48.00,184.44 76.55,197.81 105.10,212.13 133.66,215.00 162.21,215.00 190.76,204.50 219.31,212.13 247.86,214.04 276.41,213.09 304.97,208.31 333.52,211.18 362.07,215.00 390.62,215.00 419.17,212.13 447.72,214.04 476.28,200.68 504.83,212.13 533.38,200.68 561.93,210.22 590.48,209.27 619.03,213.09 647.59,193.03 676.14,162.47 704.69,200.68 733.24,215.00 761.79,121.41 790.34,24.00 818.90,209.27 847.45,51.70 876.00,122.37 876.00,215.00" fill="#5c9790" fill-opacity="0.5"/>
+  <polyline points="48.00,184.44 76.55,197.81 105.10,212.13 133.66,215.00 162.21,215.00 190.76,204.50 219.31,212.13 247.86,214.04 276.41,213.09 304.97,208.31 333.52,211.18 362.07,215.00 390.62,215.00 419.17,212.13 447.72,214.04 476.28,200.68 504.83,212.13 533.38,200.68 561.93,210.22 590.48,209.27 619.03,213.09 647.59,193.03 676.14,162.47 704.69,200.68 733.24,215.00 761.79,121.41 790.34,24.00 818.90,209.27 847.45,51.70 876.00,122.37" fill="none" stroke="#e7a36f" stroke-width="2"/>
+  <line x1="781.34" y1="41.00" x2="799.34" y2="35.00" stroke="#f8eee0" stroke-width="2.5"/>
+  <line x1="781.34" y1="49.00" x2="799.34" y2="43.00" stroke="#f8eee0" stroke-width="2.5"/>
+  <circle cx="48.00" cy="184.44" r="3" fill="#f8eee0"/>
+  <circle cx="76.55" cy="197.81" r="3" fill="#f8eee0"/>
+  <circle cx="105.10" cy="212.13" r="3" fill="#f8eee0"/>
   <circle cx="133.66" cy="215.00" r="3" fill="#f8eee0"/>
   <circle cx="162.21" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="190.76" cy="211.50" r="3" fill="#f8eee0"/>
-  <circle cx="219.31" cy="214.04" r="3" fill="#f8eee0"/>
-  <circle cx="247.86" cy="214.68" r="3" fill="#f8eee0"/>
-  <circle cx="276.41" cy="214.36" r="3" fill="#f8eee0"/>
-  <circle cx="304.97" cy="212.77" r="3" fill="#f8eee0"/>
-  <circle cx="333.52" cy="213.73" r="3" fill="#f8eee0"/>
+  <circle cx="190.76" cy="204.50" r="3" fill="#f8eee0"/>
+  <circle cx="219.31" cy="212.13" r="3" fill="#f8eee0"/>
+  <circle cx="247.86" cy="214.04" r="3" fill="#f8eee0"/>
+  <circle cx="276.41" cy="213.09" r="3" fill="#f8eee0"/>
+  <circle cx="304.97" cy="208.31" r="3" fill="#f8eee0"/>
+  <circle cx="333.52" cy="211.18" r="3" fill="#f8eee0"/>
   <circle cx="362.07" cy="215.00" r="3" fill="#f8eee0"/>
   <circle cx="390.62" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="419.17" cy="214.04" r="3" fill="#f8eee0"/>
-  <circle cx="447.72" cy="214.68" r="3" fill="#f8eee0"/>
-  <circle cx="476.28" cy="210.22" r="3" fill="#f8eee0"/>
-  <circle cx="504.83" cy="214.04" r="3" fill="#f8eee0"/>
-  <circle cx="533.38" cy="210.22" r="3" fill="#f8eee0"/>
-  <circle cx="561.93" cy="213.41" r="3" fill="#f8eee0"/>
-  <circle cx="590.48" cy="213.09" r="3" fill="#f8eee0"/>
-  <circle cx="619.03" cy="214.36" r="3" fill="#f8eee0"/>
-  <circle cx="647.59" cy="207.68" r="3" fill="#f8eee0"/>
-  <circle cx="676.14" cy="197.49" r="3" fill="#f8eee0"/>
-  <circle cx="704.69" cy="210.22" r="3" fill="#f8eee0"/>
+  <circle cx="419.17" cy="212.13" r="3" fill="#f8eee0"/>
+  <circle cx="447.72" cy="214.04" r="3" fill="#f8eee0"/>
+  <circle cx="476.28" cy="200.68" r="3" fill="#f8eee0"/>
+  <circle cx="504.83" cy="212.13" r="3" fill="#f8eee0"/>
+  <circle cx="533.38" cy="200.68" r="3" fill="#f8eee0"/>
+  <circle cx="561.93" cy="210.22" r="3" fill="#f8eee0"/>
+  <circle cx="590.48" cy="209.27" r="3" fill="#f8eee0"/>
+  <circle cx="619.03" cy="213.09" r="3" fill="#f8eee0"/>
+  <circle cx="647.59" cy="193.03" r="3" fill="#f8eee0"/>
+  <circle cx="676.14" cy="162.47" r="3" fill="#f8eee0"/>
+  <circle cx="704.69" cy="200.68" r="3" fill="#f8eee0"/>
   <circle cx="733.24" cy="215.00" r="3" fill="#f8eee0"/>
-  <circle cx="761.79" cy="183.80" r="3" fill="#f8eee0"/>
-  <circle cx="790.34" cy="64.75" r="3" fill="#f8eee0"/>
-  <circle cx="818.90" cy="213.09" r="3" fill="#f8eee0"/>
-  <circle cx="847.45" cy="160.57" r="3" fill="#f8eee0"/>
-  <circle cx="876.00" cy="185.71" r="3" fill="#f8eee0"/>
+  <circle cx="761.79" cy="121.41" r="3" fill="#f8eee0"/>
+  <circle cx="790.34" cy="24.00" r="3" fill="#f8eee0"/>
+  <circle cx="818.90" cy="209.27" r="3" fill="#f8eee0"/>
+  <circle cx="847.45" cy="51.70" r="3" fill="#f8eee0"/>
+  <circle cx="876.00" cy="122.37" r="3" fill="#f8eee0"/>
+  <text x="790.34" y="16" fill="#e7a36f" font-size="12" font-weight="bold" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">472</text>
+  <text x="54" y="15" fill="#e8e5d8" fill-opacity="0.7" font-size="10" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Axis capped at 200; higher days show their value</text>
   <text x="876.00" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Dec 10</text>
   <text x="761.79" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Dec 6</text>
   <text x="647.59" y="239" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">Dec 2</text>
