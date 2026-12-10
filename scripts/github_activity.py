@@ -8,6 +8,7 @@ import urllib.request
 
 USER = "maciejdrazkowski"
 DAYS = 30
+CAPPED_DAYS = 3
 WIDTH, HEIGHT = 900, 255
 LEFT, RIGHT, TOP, BOTTOM = 48, 24, 24, 40
 FONT = "Figtree, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
@@ -65,9 +66,19 @@ def y_ticks(maximum):
     return list(range(0, top + 1, step))
 
 
+def axis_max(counts):
+    """Highest value the axis has to show. A day more than 2.5 times as high as the next highest one would flatten every other day,
+    so such a day is left out and drawn capped at the top of the axis with its value written above; this repeats from the top for at
+    most CAPPED_DAYS days. A chart whose highest day is 10 or less is never capped."""
+    values = sorted(counts, reverse=True)
+    while len(values) > 1 and len(counts) - len(values) < CAPPED_DAYS and values[0] > 2.5 * values[1]:
+        values.pop(0)
+    return max(values[0], min(max(counts), 10))
+
+
 def render(payload, today):
     series = extract_days(payload, today)
-    ticks = y_ticks(max(c for _, c in series))
+    ticks = y_ticks(axis_max([c for _, c in series]))
     ymax = ticks[-1]
     pw, ph = WIDTH - LEFT - RIGHT, HEIGHT - TOP - BOTTOM
 
@@ -77,7 +88,8 @@ def render(payload, today):
     def y(v):
         return TOP + ph * (1 - v / ymax)
 
-    pts = [(x(i), y(c)) for i, (_, c) in enumerate(series)]
+    pts = [(x(i), y(min(c, ymax))) for i, (_, c) in enumerate(series)]
+    capped = [i for i, (_, c) in enumerate(series) if c > ymax]
     line = " ".join("%.2f,%.2f" % p for p in pts)
     base = TOP + ph
     area = "%.2f,%.2f %s %.2f,%.2f" % (pts[0][0], base, line, pts[-1][0], base)
@@ -85,8 +97,9 @@ def render(payload, today):
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<svg width="%d" height="%d" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" '
-        'role="img" aria-label="GitHub contributions over the last %d days: %d in total">'
-        % (WIDTH, HEIGHT, WIDTH, HEIGHT, DAYS, total),
+        'role="img" aria-label="GitHub contributions over the last %d days: %d in total%s">'
+        % (WIDTH, HEIGHT, WIDTH, HEIGHT, DAYS, total,
+           "; the axis is capped at %d, higher days are drawn at the top with their value" % ymax if capped else ""),
         '  <rect width="%d" height="%d" rx="12" fill="#102b2c"/>' % (WIDTH, HEIGHT),
     ]
     for t in ticks:
@@ -98,8 +111,19 @@ def render(payload, today):
     out.append('  <line x1="%d" y1="%.2f" x2="%d" y2="%.2f" stroke="#e8e5d8"/>' % (LEFT, base, WIDTH - RIGHT, base))
     out.append('  <polygon points="%s" fill="#5c9790" fill-opacity="0.5"/>' % area)
     out.append('  <polyline points="%s" fill="none" stroke="#e7a36f" stroke-width="2"/>' % line)
+    for i in capped:
+        px = pts[i][0]
+        for dy in (14, 22):   # two slanted strokes across the line below the point: the axis is broken here
+            out.append('  <line x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f" stroke="#f8eee0" stroke-width="2.5"/>'
+                       % (px - 9, TOP + dy + 3, px + 9, TOP + dy - 3))
     for px, py in pts:
         out.append('  <circle cx="%.2f" cy="%.2f" r="3" fill="#f8eee0"/>' % (px, py))
+    for i in capped:
+        out.append('  <text x="%.2f" y="%d" fill="#e7a36f" font-size="12" font-weight="bold" text-anchor="middle" '
+                   'font-family="%s">%d</text>' % (pts[i][0], TOP - 8, FONT, series[i][1]))
+    if capped:
+        out.append('  <text x="%d" y="%d" fill="#e8e5d8" fill-opacity="0.7" font-size="10" font-family="%s">'
+                   'Axis capped at %d; higher days show their value</text>' % (LEFT + 6, TOP - 9, FONT, ymax))
     for i in range(DAYS - 1, -1, -4):
         d = series[i][0]
         out.append('  <text x="%.2f" y="%d" fill="#e8e5d8" font-size="11" text-anchor="middle" font-family="%s">%s</text>'
