@@ -23,3 +23,5 @@ I build software for my own business and contribute to open source.
 ## GitHub activity
 
 ![GitHub contributions over the last 30 days](./assets/github-activity.svg)
+
+<sub>A day far above the rest (most often a day of many small commits by coding agents) is capped at the top of the axis and labelled with its real value, so the other days stay readable.</sub>
