@@ -14,7 +14,9 @@ import sys
 import urllib.request
 from typing import NamedTuple
 
-USER, FIRST_YEAR = "maciejdrazkowski", 2024
+USER, FIRST_YEAR = "maciekod", 2024
+# Tokscale keeps the login the account had when it last signed in there.
+TOKSCALE_USER = "maciejdrazkowski"
 FRONT, SIDE, SLOPE = 132, 52, -0.36  # the tower: width of the front and of the side wall, rise of the side wall per unit to the right
 ROOF_DOOR = 80                       # the door of the lift shaft on the roof
 MAST = FRONT + SIDE + 26             # the crane, measured from the left edge of the tower
@@ -93,7 +95,7 @@ def fetch_contributions(last_year):
 
 def fetch_tokscale():
     """(tokens, rank, users in the ranking) as shown on tokscale.ai."""
-    user = json.loads(get("https://tokscale.ai/api/users/" + USER))
+    user = json.loads(get("https://tokscale.ai/api/users/" + TOKSCALE_USER))
     ranking = json.loads(get("https://tokscale.ai/api/leaderboard?period=all&limit=1"))
     return user["stats"]["totalTokens"], user["user"]["rank"], ranking["pagination"]["totalUsers"]
 
@@ -583,7 +585,7 @@ def board(f, x, ground, scale):
 def heading(x, y, size):
     return "".join([
         '<circle cx="%d" cy="%d" r="5" fill="%s"/>' % (x + 4, y - 7, ORANGE),
-        text("mono", "MALRIC · POLAND", x + 18, y, 20, SAGE, 3),
+        text("mono", "MACIEKOD · POLAND", x + 18, y, 20, SAGE, 3),
         text("bold", "Maciej Drążkowski", x - 2, y + 4 + size, size, CREAM, -1.6),
     ])
 
@@ -646,7 +648,7 @@ def phone(f):
 def svg(f, width, height, glow, ground, body):
     return "\n".join([
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-labelledby="title desc">' % (width, height, width, height),
-        '<title id="title">Maciej Drążkowski (Malric), construction entrepreneur, open-source design and build</title>',
+        '<title id="title">Maciej Drążkowski (Maciekod), construction entrepreneur, open-source design and build</title>',
         '<desc id="desc">A tower under construction, %s: %s GitHub contributions in total, %s in the last 7 days, best day %s with %s. '
         'Concrete trucks, %s: %s AI tokens, rank %d of %s on Tokscale, %s. '
         'Two road signs, token works and a speed limit of 30, fall off the roof five times. A robot sets them up again, the last time with sandbags, and they stay.</desc>' % (

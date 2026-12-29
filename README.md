@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
-    <source media="(max-width: 543px)" srcset="https://github.com/maciejdrazkowski/maciejdrazkowski/raw/banner/profile-header-phone.svg">
-    <img src="https://github.com/maciejdrazkowski/maciejdrazkowski/raw/banner/profile-header.svg" width="900" alt="Maciej Drążkowski (Malric) · Construction entrepreneur in Poland · Open-source design and build · a tower that grows with every GitHub contribution, trucks for the AI tokens, and a robot that keeps putting the road signs back on the roof until they stay">
+    <source media="(max-width: 543px)" srcset="https://github.com/maciekod/maciekod/raw/banner/profile-header-phone.svg">
+    <img src="https://github.com/maciekod/maciekod/raw/banner/profile-header.svg" width="900" alt="Maciej Drążkowski (Maciekod) · Construction entrepreneur in Poland · Open-source design and build · a tower that grows with every GitHub contribution, trucks for the AI tokens, and a robot that keeps putting the road signs back on the roof until they stay">
   </picture>
 </p>
 
 I put up buildings for a living and build open source for anyone who can use it. Only one of the two has an undo button.
 
 - **[oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode)**: teams-first multi-agent orchestration for Claude Code
-- **[eLiczydło](https://github.com/maciejdrazkowski/eliczydlo)**: free accounting for small Polish companies, with your data on your own computer
+- **[eLiczydło](https://github.com/maciekod/eliczydlo)**: free accounting for small Polish companies, with your data on your own computer
 
 Both are MIT licensed: use them, change them, send a pull request.
 
