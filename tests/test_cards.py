@@ -50,6 +50,24 @@ def way(svg, name, beats):
     return at
 
 
+def door(svg, name, beats):
+    """How far a door is closed at a given beat: 0 is open, 1 is closed."""
+    keys = re.findall(r"([\d.]+)%\{transform:translate\(-[\d.]+px,0\) scaleX\((\d)\)", re.search(r"@keyframes %s\{((?:[\d.]+%%\{[^}]*\})+)\}" % name, svg).group(1))
+    keys = [(float(share) * beats / 100, int(closed)) for share, closed in keys]
+
+    def at(beat):
+        for (start, before), (stop, after) in zip(keys, keys[1:]):
+            if beat <= stop:
+                return before + (after - before) * (beat - start) / (stop - start)
+    return at
+
+
+def switches(svg, name, beats):
+    """The beats at which something that is only seen or unseen changes."""
+    keys = re.findall(r"([\d.]+)%\{opacity:(\d)\}", re.search(r"@keyframes %s\{(.*?\})\}" % name, svg).group(1))
+    return [float(share) * beats / 100 for (_, before), (share, after) in zip(keys, keys[1:]) if before != after]
+
+
 def quiet(week, total=18800):
     """A last week of `week` contributions, after four busy ones."""
     return facts({(DAY - datetime.timedelta(days=34)).isoformat(): total - week, DAY.isoformat(): week})
@@ -176,6 +194,49 @@ class BannerTest(unittest.TestCase):
                     at = way(svg, name + last, beats)
                     self.assertEqual((at(0), at(beats)), (drawn, drawn), name)
 
+    def test_the_robot_comes_and_goes_only_behind_a_closed_door(self):
+        for draw in LAYOUTS:
+            for f in (facts(), quiet(560)):
+                svg = draw(f)
+                for last, beats in ROUNDS:
+                    roof, below = door(svg, "shut" + last, beats), door(svg, "glass" + last, beats)
+                    robot, changes = way(svg, "robot" + last, beats), switches(svg, "outside" + last, beats)
+                    self.assertEqual(len(changes), 6 if last else 4)
+                    for beat in changes:
+                        self.assertAlmostEqual((roof if robot(beat)[1] < 0 else below)(beat), 1, places=1, msg=beat)
+                    self.assertEqual((roof(0), roof(beats)), (0, 0))  # the lift is drawn open
+
+    def test_every_week_has_its_date_and_what_it_brought(self):
+        brought = (1128, 5477, 4100, 2688, 673, 1174, 1691, 1458)
+        f = facts({(DAY - datetime.timedelta(days=7 * i)).isoformat(): count for i, count in enumerate(brought)})
+        self.assertEqual([count for _, _, _, count in header.weeks(f)], list(brought))
+        for (_, _, low, _), (_, height, _, _) in zip(header.weeks(f), header.weeks(f)[1:]):
+            self.assertEqual(low, height)  # one week stands on the other
+        for counts in (brought, (420, 420, 420, 1128, 5477, 4100, 2688), (6300, 1128, 5477, 4100, 2688, 673, 1174, 1691, 1458), (12000, 30, 30, 30), (0, 0, 9000), (5,)):
+            f = facts({(DAY - datetime.timedelta(days=7 * i)).isoformat(): count for i, count in enumerate(counts)})
+            svg = header.wide(f)
+            dates = [(int(height), int(at)) for height, at in re.findall(r"M-7 (-\d+)h-2L-16 (-\d+)", svg)]
+            amounts = [float(y) for y in re.findall(r"translate\(-[\d.]+ (-[\d.]+)\) scale\(0\.0170\)", svg)]
+            expected = [height for _, height, _, _ in header.weeks(f) if height < -8]
+            self.assertEqual([height for height, _ in dates], expected[:len(dates)])
+            self.assertGreaterEqual(len(dates), len(expected) - 1)  # only the lowest one may have no place above the ground
+            for (_, above), (_, at) in zip(dates, dates[1:]):
+                self.assertGreaterEqual(at - above, 20)  # no date touches another
+            for above, at in zip(amounts, amounts[1:]):
+                self.assertGreaterEqual(at - above, 18)
+            if counts == brought:
+                self.assertEqual((len(dates), len(amounts)), (8, 7))
+
+    def test_the_trucks_and_the_weeks_leave_room_for_the_board(self):
+        for tokens in range(4 * 10 ** 11, 24 * 10 ** 11, 10 ** 10):
+            svg = header.wide(facts(tokens=tokens))
+            size = float(re.search(r"translate\(56 447\) scale\(([\d.]+)\)", svg).group(1))
+            self.assertLess(56 + size * (svg.count('href="#truck"') * header.TRUCK - 8), 600, tokens)
+        for week in range(100, 6600, 100):
+            svg = header.phone(facts({(DAY - datetime.timedelta(days=7)).isoformat(): 6691 - week, DAY.isoformat(): week}))
+            for y in re.findall(r"translate\(-[\d.]+ (-[\d.]+)\) scale\(0\.0190\)", svg):
+                self.assertLess(float(y) + 4, -112, week)  # the top of the board
+
     def test_the_sandbags_come_out_of_the_tower_and_go_up_on_the_platform(self):
         for draw in LAYOUTS:
             svg = draw(facts())
@@ -210,7 +271,7 @@ class BannerTest(unittest.TestCase):
             self.assertTrue(1 <= header.washed(f) <= 4 and f.total // f.size >= header.washed(f) + 9, total)  # the platform stays above the door
         for draw in LAYOUTS:
             self.assertEqual(draw(quiet(560)).count('class="grime" opacity="0"'), 7)
-            for word in ("grime", "-wash", "washes", 'class="wipe"'):
+            for word in ("grime", "glint", "-wash", "washes", 'class="wipe"', 'class="carry"'):
                 self.assertNotIn(word, draw(facts()))
 
     def test_no_window_is_left_wet_or_dusty_behind_the_robot(self):
@@ -252,11 +313,16 @@ class BannerTest(unittest.TestCase):
                 for step in range(1, seconds * 20):
                     second = step / 20
                     (hook, platform), (x, feet) = load(second), robot(second)
-                    if 1.95 <= second <= 18.05:
+                    if 2.15 <= second <= 18.05:
                         self.assertAlmostEqual(feet, platform, delta=.3, msg=second)
                         self.assertLessEqual(abs(x - hook), 35.1, second)
-                    if outside(svg, "-wash", second, seconds) != outside(svg, "-wash", second - .05, seconds):
-                        self.assertEqual(x, header.ROOF_DOOR, second)
+                lift, turns = door(svg, "shut-wash", seconds), (header.TURN1, header.TURN2)
+                changes = switches(svg, "carry-wash", seconds)
+                self.assertEqual(len(changes), 4)
+                for second in changes:  # his tools change hands behind the door of the lift, or while he turns round
+                    if min(abs(second - turn) for turn in turns) > .01:
+                        self.assertAlmostEqual(lift(second), 1, msg=second)
+                        self.assertEqual(robot(second)[0], header.ROOF_DOOR)
                 first = re.search(r"sign1 \d+s linear ([\d.]+)s", svg).group(1)
                 self.assertEqual(float(first), header.START + header.WASH)  # the signs wait until he is done
 
