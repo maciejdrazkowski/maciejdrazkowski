@@ -3,8 +3,8 @@
 
 A tower grows with every GitHub contribution and concrete trucks stand for the AI tokens. The tower counts all contributions so far, so it
 does not get lower on quiet days, they only stop it growing. The dates beside it show how fast it went up, and the floors of the last seven
-days are orange. On the roof a robot fights with two road signs, see signs(). A quiet week is a maintenance break: a gondola washes the left
-of the facade and the trucks stand still, see on_break()."""
+days are orange. On the roof a robot fights with two road signs, see signs(). In a quiet week it first washes the windows of the newest
+floors, see washed()."""
 import datetime
 import json
 import math
@@ -29,11 +29,9 @@ JIB = 76                             # height of the jib above the top floor
 START = 2.6                          # the scene on the roof, see signs(): the second it starts
 ROUNDS, BEATS = (20, 15, 12, 10), 30  # seconds of the rounds after which the signs fall again, beats in a round
 LAST, LAST_BEATS = 29, 48            # the same for the last round, in which the sandbags come
+QUIET = 0.4                          # a quiet week: less than this share of an average week of the four before it
+WASH = 20                            # seconds of the washing in a quiet week; the signs fall after it
 CREAM, ORANGE, SAGE, LIGHT, DARK, YELLOW = "#f6f2df", "#f0b080", "#b7d3c4", "#ffd9a8", "#0f2f2d", "#f2c14e"
-WASH, GLASS, FOAM = "#7fd3e8", "#d4f3f8", "#eef8fb"  # washing liquid, then the clean pane, and the foam
-BREAK_SHARE = 0.4                    # last 7 days below this share of the four previous weeks: a maintenance break
-DATE_RIGHT, DATE_GAP, TEXT_GAP = -104, 22, 20  # dates end left of the crane platform; ticks, then baselines
-WASH_COLS, GONDOLA, FOOT = 7, 30, -74  # columns the gondola reaches, its centre, and how far down it goes
 BARREL = "M5 -29L15 -42Q38 -56 51 -43L59 -30 54 -19 13 -19z"
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "glyphs.json"), encoding="utf-8") as _f:
     GLYPHS = json.load(_f)
@@ -157,49 +155,24 @@ def updated(f):
     return "updated " + short(f.last_day)
 
 
-def week_ending(f, end):
-    """Contributions on the seven days that end on `end`."""
-    start = end - datetime.timedelta(days=WEEK - 1)
-    return sum(count for day, count, _ in f.days if start <= day <= end)
+def at_work(f):
+    """The crane works after a contribution in the last three days."""
+    return any(count for day, count, _ in f.days if (f.last_day - day).days < 3)
 
 
-def on_break(f):
-    """A quiet week is a planned break when the last seven days are below BREAK_SHARE of the four previous full weeks. Too little history, or
-    four empty weeks, leave the site as it is: there is no busy stretch to compare with."""
-    if not f.days:
+def quiet_week(f):
+    """Whether the last seven days stayed below QUIET of an average week of the four before them. Without that much history no week is quiet."""
+    first = f.last_day - datetime.timedelta(days=5 * WEEK - 1)
+    if not f.days or f.days[0][0] > first:
         return False
-    prev_end = f.last_day - datetime.timedelta(days=WEEK)
-    prev_start = prev_end - datetime.timedelta(days=4 * WEEK - 1)
-    if f.days[0][0] > prev_start:
-        return False
-    weeks = [week_ending(f, prev_end - datetime.timedelta(days=WEEK * i)) for i in range(4)]
-    average = sum(weeks) / 4
-    return average > 0 and f.week < BREAK_SHARE * average
+    before = sum(count for day, count, _ in f.days if day >= first) - f.week
+    return f.week < QUIET * before / 4
 
 
-def week_marks(f):
-    """Dates beside the tower, newest first: (day, tick y, text baseline). The three newest weeks stay even when a quiet week left them close,
-    and a close pair is pushed apart so both names stay readable. Older marks that would touch are left out."""
-    candidates, day = [], f.last_day
-    while f.days and day >= f.days[0][0] and len(candidates) < 10:
-        y = -f.floors(day) * FLOOR
-        if y < -8:
-            candidates.append((day, y))
-        day -= datetime.timedelta(days=WEEK)
-    kept = []
-    for i, (day, y) in enumerate(candidates):
-        if not kept or y - kept[-1][1] >= DATE_GAP or i < 3:
-            kept.append((day, y))
-        if len(kept) == 6:
-            break
-    marks, previous = [], None
-    for day, y in kept:
-        baseline = y + 6.5
-        if previous is not None and baseline - previous < TEXT_GAP:
-            baseline = previous + TEXT_GAP
-        marks.append((day, y, baseline))
-        previous = baseline
-    return marks
+def washed(f):
+    """How many floors the robot washes: in a quiet week those of the last seven days, or the top one when none was finished. A quiet
+    week is less than a tenth of the four before it, so they are four at most and the platform stays well above the door."""
+    return max(1, f.total // f.size - (f.total - f.week) // f.size) if at_work(f) and quiet_week(f) else 0
 
 
 # Drawing
@@ -259,9 +232,9 @@ def sky(width, height, ground, free, dates):
     return "".join(out)
 
 
-def tower(f):
+def tower(f, rows=0):
     """The tower with its lower left corner at 0,0, and the height of its top. A floor belongs to the day that finished it: the busier the
-    day, the more of its windows are lit."""
+    day, the more of its windows are lit. The top `rows` floors are dusty until they are washed."""
     built = {}
     for day, count, before in f.days:
         for floor in range(before // f.size, (before + count) // f.size):
@@ -295,9 +268,21 @@ def tower(f):
     if high > 3:
         out.append('<path d="M50 0h32v-23h-32z" fill="%s"/><path d="M61 0v-23M71 0v-23" stroke="%s" stroke-width="2"/><path d="M44 -27h44v4h-44z" fill="%s"/>' % (
             LIGHT, DARK, CREAM))
+    out.append(grime(top, rows))
     out.append(deck(top - 4, (f.total % f.size) / f.size))
-    panes = [(floor, col, 4.5 + col * 9, 2 - (floor + 1) * FLOOR) for floor in built for col in range(WASH_COLS)]
-    return "".join(out), top, panes
+    return "".join(out), top
+
+
+def grime(top, rows):
+    """Dust on the top `rows` floors, in strips two windows wide. A strip goes when the water covers all its windows, so what is left is the
+    wall as it was. Without animations everything is clean."""
+    out = []
+    for strip, start in STROKES if rows else ():
+        left, right = 3 + 18 * strip if strip else 0, 21 + 18 * strip if strip < 6 else FRONT
+        out.append('<g class="grime" opacity="0" style="animation-duration:%.2fs">%s%s</g>' % (
+            START + start + STROKE / 2, fill([(left, top, right - left, rows * FLOOR)], "#8a8378", ' fill-opacity=".55"'),
+            fill([(4.5 + col * 9, top + 2 + row * FLOOR, 6.5, 4.4) for col in (2 * strip, 2 * strip + 1) for row in range(rows)], "#8a8378", ' fill-opacity=".85"')))
+    return "".join(out)
 
 
 def deck(y, progress):
@@ -325,12 +310,14 @@ def vest(low):
 
 
 def head(eyes, mouth=""):
-    """The head of a robot in a helmet; `eyes` is the class that moves them."""
+    """The head of a robot in a helmet: a box of light steel with a bolt on each side, one lens and the slots of a loudspeaker. `eyes` is the
+    class that moves the lens."""
     return "".join([
-        '<rect x="-4" y="-16.4" width="8" height="5.6" rx="1.2" fill="#dfe7e2" stroke="#12302e" stroke-width="1.4" paint-order="stroke"/>',
-        '<rect x="-3" y="-15.2" width="6" height="3" rx=".8" fill="#12302e"/>',
-        '<g class="%s"><path class="lids" d="M-2.1 -14.5h1.5v1.5h-1.5zM.6 -14.5h1.5v1.5h-1.5z" fill="#7df0dd" style="transform-origin:0 -13.7px"/></g>' % eyes, mouth,
-        '<path d="M-4.4 -16q0 -3.8 4.4 -3.8t4.4 3.8z" fill="%s" stroke="#12302e" stroke-width=".7"/>' % YELLOW,
+        '<path d="M-5.9 -15h1.8v3h-1.8zM4.1 -15h1.8v3h-1.8z" fill="#8fa3a8" stroke="#12302e" stroke-width=".6"/>',
+        '<rect x="-4.5" y="-16.4" width="9" height="5.8" rx="1" fill="#dfe7e2" stroke="#12302e" stroke-width="1.4" paint-order="stroke"/>',
+        '<circle cy="-13.9" r="2" fill="#12302e"/><g class="%s"><circle class="lids" cy="-13.9" r="1" fill="#ffb02e" style="transform-origin:0 -13.9px"/></g>' % eyes,
+        line("M-2 -11.4h4", "#12302e", .9, ' stroke-dasharray=".8"'), mouth,
+        '<path d="M-4.9 -16q0 -3.8 4.9 -3.8t4.9 3.8z" fill="%s" stroke="#12302e" stroke-width=".7"/>' % YELLOW,
     ])
 
 
@@ -348,39 +335,54 @@ def crane(top):
     out.append('<path d="M%d %dh10v17h-10zM%d %dh10v17h-10z" fill="#c9b48f"/>' % (MAST + 20, jib, MAST + 32, jib))
     out.append('<path d="M%d %dh34v32h-27l-7 -9z" fill="%s"/><path d="M%d %dh28v24h-22l-6 -8z" fill="%s"/>' % (MAST - 42, jib + 2, CREAM, MAST - 39, jib + 5, "#3a7d74"))
     out.append('<g transform="translate(%d %d) scale(1.5)"><g class="yell">%s%s</g></g>' % (MAST - 23, jib + 36, vest(-3.8), head(
-        "watch", '<path d="M-1.6 -11.9h3.2" stroke="#12302e" stroke-width=".8"/><path class="mouth" opacity="0" d="M-2.2 -12h4.4v2.4q-2.2 1.2 -4.4 0z" fill="#d6382d" stroke="#12302e" stroke-width=".7"/>')))
+        "watch", '<g class="mouth" opacity="0"><path d="M-3 -12.1h6v2.2h-6z" fill="#12302e"/><path d="M-2.2 -11.6v1.2M0 -11.6v1.2M2.2 -11.6v1.2" stroke="#ffb02e"/></g>')))
     out.append('<circle class="beacon" cx="%d" cy="%d" r="3" fill="#ff6b4a"/>' % (MAST, jib - 35))
     return "".join(out)
 
 
-def track(name, keys, last, timing="linear"):
-    """The animation of one element from (beat, declarations): the same in all rounds but the last one, only faster and faster. After the last
-    round the element is as drawn."""
-    beats, name = (LAST_BEATS, name + "-last") if last else (BEATS, name)
-    frames = "".join("%s%%{%s}" % (("%.2f" % (100 * beat / beats)).rstrip("0").rstrip("."), what) for beat, what in keys)
-    use = ["%s %ds %s %.1fs" % (name, LAST, timing, START + sum(ROUNDS))] if last else [
-        "%s %ds %s %.1fs%s" % (name, seconds, timing, START + sum(ROUNDS[:i]), "" if i else " backwards") for i, seconds in enumerate(ROUNDS)]
+class Part(NamedTuple):
+    """A part of the scene on the roof: the rounds after which the signs fall again, the last round, or the washing before them."""
+    suffix: str               # of the names of its animations
+    beats: int
+    runs: tuple               # (start, seconds), one after another
+
+
+def programme(rows):
+    """(the rounds, the last round, the washing). The signs wait until the washing is done."""
+    start = START + (WASH if rows else 0)
+    return (Part("", BEATS, tuple((start + sum(ROUNDS[:i]), seconds) for i, seconds in enumerate(ROUNDS))),
+            Part("-last", LAST_BEATS, ((start + sum(ROUNDS), LAST),)), Part("-wash", WASH, ((START, WASH),)))
+
+
+def track(name, keys, part, timing="linear"):
+    """The animation of one element from (beat, declarations): the same in all runs of a part, only faster and faster. After the last round the
+    element is as drawn."""
+    name += part.suffix
+    frames = "".join("%s%%{%s}" % (("%.2f" % (100 * beat / part.beats)).rstrip("0").rstrip("."), what) for beat, what in keys)
+    use = ["%s %ds %s %.1fs%s" % (name, seconds, timing, start, "" if i or part.suffix == "-last" else " backwards")
+           for i, (start, seconds) in enumerate(part.runs)]
     return "@keyframes %s{%s}" % (name, frames), ",".join(use)
 
 
-def path(name, keys, last):
+def path(name, keys, part):
     """A way through the scene, from (beat, x, y) or (beat, x, y, "ease") when the move after it starts and stops softly."""
     return track(name, [(key[0], "transform:translate(%.1fpx,%.1fpx)%s" % (key[1], key[2], ";animation-timing-function:ease-in-out" if len(key) > 3 else ""))
-                        for key in keys], last)
+                        for key in keys], part)
 
 
-def shown(name, spans, last):
+def shown(name, spans, part):
     """Seen only in the `spans` of beats, with no fading."""
-    beats = LAST_BEATS if last else BEATS
+    beats = part.beats
     keys = [(0, "opacity:%d" % (spans[0][0] == 0))]
     for start, stop in spans:
         keys += [(start, "opacity:1")] * (start > 0) + [(stop, "opacity:0")] * (stop < beats)
-    return track(name, keys + [(beats, "opacity:%d" % (spans[-1][1] == beats))], last, "step-end")
+    return track(name, keys + [(beats, "opacity:%d" % (spans[-1][1] == beats))], part, "step-end")
 
 
-def second(beat):
-    """The second of the banner in which a beat of the last round comes."""
-    return START + sum(ROUNDS) + LAST * beat / LAST_BEATS
+def second(part, beat):
+    """The second of the banner in which a beat of a part comes, the first time."""
+    start, seconds = part.runs[0]
+    return start + seconds * beat / part.beats
 
 
 # The scene, measured from the lower left corner of the tower.
@@ -391,9 +393,10 @@ WAIT1, WAIT2, END1, END2 = 20, 104, 118, 151  # where the signs lie on the groun
 BAGS = ((END1 - 17, 34.4), (END1 + 16, 35.2), (END2, 36))  # where the sandbags end, and at which beat, from the top of the pile
 
 
-def moves(top, last):
+def moves(top, part):
     """{element: its animations} for one round. The last one is longer: the robot also fetches the sandbags (`more` beats on the ground) and
     lays them down (`lay` beats on the roof)."""
+    last = part.suffix == "-last"
     rail, deck = top - JIB + 4, top - 7         # the trolley, and the feet of the robot on the roof
     high, landed, low = top - 28, top - 11, -5  # the platform: in the air, on the roof, on the ground
     more, lay, end = (4.4, 4.7, LAST_BEATS) if last else (0, 0, BEATS)
@@ -417,8 +420,8 @@ def moves(top, last):
                  (fall + 1.8, lying), (take - .4, lying), (take, -360)]
         if last:  # they shake once more, but the sandbags hold them
             turns += [(38, -360), (38.2, -366), (38.5, -355), (38.8, -363), (39.1, -360)]
-        return {name: [path(name, way, last)],
-                "turn" + name[-1]: [track("turn" + name[-1], [(beat, "transform:rotate(%ddeg)" % angle) for beat, angle in turns + [(end, -360)]], last)]}
+        return {name: [path(name, way, part)],
+                "turn" + name[-1]: [track("turn" + name[-1], [(beat, "transform:rotate(%ddeg)" % angle) for beat, angle in turns + [(end, -360)]], part)]}
 
     robot = [(0, ROOF_DOOR, deck), (3.2, ROOF_DOOR, deck), (3.3, DOOR, 0), (7, DOOR, 0), (7.6, WAIT1, 0), (8, WAIT1, 0), (9.2, ASIDE + ON1, 0), (9.5, ASIDE + ON1, 0),
              (11.8, WAIT2, 0), (12.2, WAIT2, 0), (14, ASIDE + ON2, 0), (14.3, ASIDE + ON2, 0), (15.6, DOOR, 0)]
@@ -439,56 +442,120 @@ def moves(top, last):
     stairs = -top - 3 * FLOOR
     steps = ";animation-timing-function:steps(%d)" % max(1, stairs // FLOOR)
     out = {
-        "trolley": [track("trolley", [(beat, "transform:translate(%dpx,%dpx)%s" % (x, rail, ease)) for beat, x, _, ease in along], last)],
-        "rope": [track("rope", [(beat, "transform:translate(%dpx,%dpx) scaleY(%.1f)%s" % (x, rail, y - 40 - rail, ease)) for beat, x, y, ease in along], last)],
-        "load": [path("load", ways, last)],
+        "trolley": [track("trolley", [(beat, "transform:translate(%dpx,%dpx)%s" % (x, rail, ease)) for beat, x, _, ease in along], part)],
+        "rope": [track("rope", [(beat, "transform:translate(%dpx,%dpx) scaleY(%.1f)%s" % (x, rail, y - 40 - rail, ease)) for beat, x, y, ease in along], part)],
+        "load": [path("load", ways, part)],
         **sign("sign1", 3.2, WAIT1, 8, 9.5, ON1, 25.6, 27.3, END1, -450),
         **sign("sign2", 3.5, WAIT2, 12.2, 14.3, ON2, 21.9, 23.5, END2, -270),
-        "robot": [path("robot", robot, last), shown("outside", [(0, 3.1), (7, 15.7), *[(16.5, 20.1)] * last, (21.1 + more, end)], last)],
-        "walk": [shown("walk", [walk[:2] for walk in walks], last)],
-        "stand": [shown("stand", list(zip([0] + [walk[1] for walk in walks], [walk[0] for walk in walks] + [end])), last)],
-        "up": [shown("hands", hands, last)],
-        "down": [shown("rest", list(zip([0] + [stop for _, stop in hands[:-1]], [start for start, _ in hands])), last)],
-        "alarm": [shown("alarm", [(2.3, 3.1)] + [(38, 39.1)] * last, last)],
-        "eyes": [track("eyes", [(beat, "transform:translateX(%.1fpx)" % (.9 * to)) for beat, to in sorted(eyes)], last, "step-end")],
+        "robot": [path("robot", robot, part), shown("outside", [(0, 3.1), (7, 15.7), *[(16.5, 20.1)] * last, (21.1 + more, end)], part)],
+        "walk": [shown("walk", [walk[:2] for walk in walks], part)],
+        "stand": [shown("stand", list(zip([0] + [walk[1] for walk in walks], [walk[0] for walk in walks] + [end])), part)],
+        "up": [shown("hands", hands, part)],
+        "down": [shown("rest", list(zip([0] + [stop for _, stop in hands[:-1]], [start for start, _ in hands])), part)],
+        "alarm": [shown("alarm", [(2.3, 3.1)] + [(38, 39.1)] * last, part)],
+        "eyes": [track("eyes", [(beat, "transform:translateX(%.1fpx)" % (.9 * to)) for beat, to in sorted(eyes)], part, "step-end")],
         "watch": [track("watch", [(beat, "transform:translate(%.1fpx,%.1fpx)" % to) for beat, to in (
-            (0, (-.8, 0)), (4.4, (-.8, .8)), (lift[1], (-.8, 0)), (end, (-.8, 0)))], last, "step-end")],  # the operator looks at what hangs on the crane
+            (0, (-.7, 0)), (4.4, (-.7, .7)), (lift[1], (-.7, 0)), (end, (-.7, 0)))], part, "step-end")],  # the operator looks at what hangs on the crane
         # He shouts from the first wobble until the signs have landed.
         "yell": [track("yell", [(0, "transform:none"), (2.2, "transform:none")] + [
-            (2.2 + .2 * i, "transform:translate(%.1fpx,%.1fpx)" % (-.8 if i % 2 else .5, -.5 if i % 2 else 0)) for i in range(1, 20)] + [(6.3, "transform:none"), (end, "transform:none")], last)],
-        "mouth": [shown("mouth", [(start + .8 * i, start + .55 + .8 * i) for start in (2.2, 39.8)[:1 + last] for i in range(5)], last)],
-        "shout": [shown("shout", [(2.2, 6.3)], last)],
-        "open": [shown("open", [(6.7, 7.5)] + ([(15.1, 17.4), (19.5, 20.4)] if last else [(15.1, 16)]), last)],
+            (2.2 + .2 * i, "transform:translate(%.1fpx,%.1fpx)" % (-.8 if i % 2 else .5, -.5 if i % 2 else 0)) for i in range(1, 20)] + [(6.3, "transform:none"), (end, "transform:none")], part)],
+        "mouth": [shown("mouth", [(start + .8 * i, start + .55 + .8 * i) for start in (2.2, 39.8)[:1 + last] for i in range(5)], part)],
+        "shout": [shown("shout", [(2.2, 6.3)], part)],
+        "open": [shown("open", [(6.7, 7.5)] + ([(15.1, 17.4), (19.5, 20.4)] if last else [(15.1, 16)]), part)],
         # The light he turns on from floor to floor, on his way down and up again.
         "stairs": [track("stairs", [(0, "transform:translateY(%dpx)" % -stairs), (3.1, "transform:translateY(%dpx)%s" % (-stairs, steps)), (7, "transform:translateY(0px)"),
-                                    (15.7 + more, "transform:translateY(0px)" + steps), (21 + more, "transform:translateY(%dpx)" % -stairs), (end, "transform:translateY(%dpx)" % -stairs)], last),
-                   shown("light", [(3.1, 7), (15.7 + more, 21.1 + more)], last)],
+                                    (15.7 + more, "transform:translateY(0px)" + steps), (21 + more, "transform:translateY(%dpx)" % -stairs), (end, "transform:translateY(%dpx)" % -stairs)], part),
+                   shown("light", [(3.1, 7), (15.7 + more, 21.1 + more)], part)],
     }
     for i, beat in enumerate((4.6, 4.9), 1):
         out["dust%d" % i] = [track("dust%d" % i, [(0, "opacity:0"), (beat - .01, "opacity:0;transform:scale(.3)"), (beat, "opacity:1;transform:scale(.3)"),
-                                                (beat + 1.2, "opacity:0;transform:scale(1)"), (end, "opacity:0")], last, "ease-out")]
+                                                (beat + 1.2, "opacity:0;transform:scale(1)"), (end, "opacity:0")], part, "ease-out")]
     if last:
-        out["praise"] = [shown("praise", [(glad, 47)], last)]
+        out["praise"] = [shown("praise", [(glad, 47)], part)]
         # The sandbags: a pile that he carries out of the tower, puts between the signs, takes off the platform and lays down one by one.
         for i, (to, drop) in enumerate(BAGS):
             above = -7.5 * (len(BAGS) - 1 - i)
             carried = [(beat - wait, x, deck + OVERHEAD - 4 + above) for x, beat in BAGS[:i + 1] for wait in (.3, 0)][:-1]
             out["bag%d" % (i + 1)] = [path("bag%d" % (i + 1), [
                 (0, DOOR, above), (16.7, DOOR, above), (17.1, DOOR, OVERHEAD - 4 + above), (18.6, ASIDE + ON3, OVERHEAD - 4 + above), (18.9, ASIDE + ON3, low + above), *ride(ON3, above),
-                (32.8, HOOK + ON3, landed + above), (33.1, HOOK + ON3, deck + OVERHEAD - 4 + above), *carried, (drop, to, deck), (end, to, deck)], last)]
+                (32.8, HOOK + ON3, landed + above), (33.1, HOOK + ON3, deck + OVERHEAD - 4 + above), *carried, (drop, to, deck), (end, to, deck)], part)]
     return out
 
 
-def signs(top, busy):
+# The washing. The robot takes the platform down to the newest floors and does two columns of windows at a time: up with the water, down with
+# the squeegee. He walks on only when the strip is clean and dry. Seconds from the start of the scene.
+NEAR, FAR = HOOK, 89                        # the two places of the hook: the platform stays in front of the tower, the rope beside the signs
+STROKE, POLE, REACH = .9, 5, 36             # seconds up and down; the pole to the right of the robot; the squeegee above his feet
+STROKES = ((3, 4.7), (2, 5.9), (1, 7.1), (0, 8.3), (4, 10.9), (5, 12.1), (6, 13.3))  # strip of two columns, when he starts on it
+
+
+def wash_moves(top, rows, part):
+    """{element: its animations} for the washing, like moves(). He goes into the lift shaft for his tools and takes them back there."""
+    rail, deck, landed, high = top - JIB + 4, top - 7, top - 11, top - 28
+    low, rise = top + rows * FLOOR + REACH, rows * FLOOR - 1  # the platform at work, and the way of the squeegee
+    ways = [(0, NEAR, high), (.3, NEAR, high, 1), (1.1, NEAR, landed), (2.4, NEAR, landed, 1), (3, NEAR, high, 1), (4.4, NEAR, low), (9.3, NEAR, low, 1),
+            (10.5, FAR, low), (14.5, FAR, low, 1), (15.7, NEAR, low, 1), (17.1, NEAR, high, 1), (17.6, NEAR, landed), (18.7, NEAR, landed, 1),
+            (19.3, NEAR, high), (WASH, NEAR, high)]
+
+    def ride(start, stop, on):
+        return [(key[0], key[1] + on) + key[2:] for key in ways if start <= key[0] <= stop]
+
+    robot = [(0, ROOF_DOOR, deck), (1.5, ROOF_DOOR, deck), (1.8, 72, deck), (1.9, 70, landed), (2.3, 61, landed), *ride(2.4, 4.4, 26)]
+    for strip, start in STROKES:
+        if strip == 4:  # the first one the platform has to move for
+            robot += ride(9.3, 10.5, robot[-1][1] - NEAR)
+        x = 12 + 18 * strip - POLE
+        robot += [(start - .3, robot[-1][1], low)] * (robot[-1][1] != x) + [(start, x, low), (start + STROKE, x, low)]
+    robot += [*ride(14.5, 17.6, robot[-1][1] - FAR), (17.7, 61, landed), (18.1, 70, landed), (18.2, 72, deck), (18.5, ROOF_DOOR, deck), (WASH, ROOF_DOOR, deck)]
+    platform = {key[0]: key[1] for key in ways}
+    walks = [(a[0], b[0]) for a, b in zip(robot, robot[1:]) if a[1] != b[1] and not (a[0] in platform and b[0] in platform and platform[a[0]] != platform[b[0]])]
+    strokes = [(0, 0)] + [(start + STROKE * half / 2, half % 2) for _, start in STROKES for half in range(3)] + [(WASH, 0)]
+    soft = ";animation-timing-function:ease-in-out"
+    return {
+        "trolley": [track("trolley", [(key[0], "transform:translate(%dpx,%dpx)%s" % (key[1], rail, soft * (len(key) > 3))) for key in ways], part)],
+        "rope": [track("rope", [(key[0], "transform:translate(%dpx,%dpx) scaleY(%.1f)%s" % (key[1], rail, key[2] - 40 - rail, soft * (len(key) > 3))) for key in ways], part)],
+        "load": [path("load", ways, part)],
+        "robot": [path("robot", robot, part), track("outside", [(beat, "opacity:%d" % seen) for beat, seen in (
+            (0, 1), (.4, 1), (.6, 0), (1.2, 0), (1.4, 1), (18.5, 1), (18.7, 0), (19.1, 0), (19.3, 1), (WASH, 1))], part)],
+        "walk": [shown("walk", walks, part)],
+        "stand": [shown("stand", list(zip([0] + [stop for _, stop in walks], [start for start, _ in walks] + [WASH])), part)],
+        "down": [shown("rest", [(0, 1), (18.9, WASH)], part)],
+        "wipe": [shown("wipe", [(1, 18.9)], part)],
+        "back": [shown("back", [(4.5, 14.4)], part)],  # he faces the windows
+        "film": [track("film", [(beat, "transform:translate(%dpx,%dpx) scaleY(%d)%s" % (POLE, -REACH, up, soft)) for beat, up in strokes], part)],
+        "blade": [track("blade", [(beat, "transform:translate(%dpx,%dpx)%s" % (POLE, -REACH - rise * up, soft)) for beat, up in strokes], part)],
+        "eyes": [track("eyes", [(beat, "transform:translateX(%.1fpx)" % to) for beat, to in ((0, .9), (1.5, -.9), (17.7, .9), (WASH, .9))], part, "step-end")],
+        "watch": [track("watch", [(beat, "transform:translate(%.1fpx,%.1fpx)" % (-.7, to)) for beat, to in ((0, 0), (3, .7), (17.1, 0), (WASH, 0))], part, "step-end")],
+    }
+
+
+def tools(rows):
+    """What he washes with, from his feet: a pole with a squeegee, a bucket, and the water, which is only ever on his squeegee."""
+    rise = rows * FLOOR - 1
+    arms = "M4.4 -12.5L10.5 -18L%d -27M-4.7 -12.7L-8 -8" % POLE
+    return "".join([
+        '<g class="film" transform="translate(%d %d) scale(1 0)">%s%s</g>' % (POLE, -REACH, fill([(-9, -rise, 18, rise)], "#6fd0ea", ' fill-opacity=".75"'), fill([(-.8, -rise, 1.6, rise)], CREAM)),
+        line("M%d -18V%d" % (POLE, -REACH), CREAM, 1.6),
+        '<g class="blade" transform="translate(%d %d)">%s%s</g>' % (POLE, -REACH, '<path d="M-8 1q0 3.4 3 2.4q2 2.6 4.4 .4q2.6 2.2 4.6 -.4q3.6 1 4 -2.4z" fill="#fff"/>',
+                                                                   fill([(-9, -1.5, 18, 3)], YELLOW)),
+        line(arms, "#12302e", 4, ' stroke-linecap="round"') + line(arms, "#a9bcc4", 2.4, ' stroke-linecap="round"'),
+        '<path d="M-11.6 -7h7.2l-1.1 6.2h-5z" fill="#4fb3d0" stroke="#12302e" stroke-width=".8"/><path d="M-11 -7.4q3 -2.6 6 0z" fill="#fff"/>',
+    ])
+
+
+def signs(top, busy, rows=0):
     """Two road signs fall off the roof. A robot walks down through the tower, puts them on the platform of the crane, walks up and sets them
     up again, faster every time. The fifth time he brings sandbags along, and the signs stay. A round starts and ends with the signs on the
     roof, which is also what is drawn without animations and on a quiet site. Nobody is ever under the load or under the falling signs: the
-    robot is inside the tower then, waits until the platform has landed, and it leaves the ground only after he has."""
+    robot is inside the tower then, waits until the platform has landed, and it leaves the ground only after he has. When there are `rows` floors
+    to wash, he does that first."""
     rail, deck, high = top - JIB + 4, top - 7, top - 28
     stairs = -top - 3 * FLOOR
     css = ""
     if busy:
-        rounds, last = moves(top, False), moves(top, True)
+        first, final, before = programme(rows)
+        rounds, last = moves(top, first), moves(top, final)
+        wash = wash_moves(top, rows, before) if rows else {}
         css = ("<style>%s%s.leg{animation:step .3s ease-in-out infinite alternate}.leg+.leg{animation-direction:alternate-reverse}"
                "@keyframes step{from{transform:rotate(-28deg)}to{transform:rotate(28deg)}}"
                ".lids{animation:blink-eyes 3.7s infinite}@keyframes blink-eyes{0%%,95%%,to{transform:none}97%%{transform:scaleY(.1)}}"
@@ -496,9 +563,12 @@ def signs(top, busy):
                ".bags{animation:unseen %.1fs step-end}@keyframes unseen{from,to{opacity:0}}"
                ".busy{animation:lamp %.1fs step-end}@keyframes lamp{from,to{opacity:1}}.done{animation:tick .4s %.1fs ease-out backwards}@keyframes tick{from{opacity:0;transform:translateY(8px)}}"
                "</style>") % (
-            "".join(frames for tracks in (*rounds.values(), *last.values()) for frames, _ in tracks),
-            "".join(".%s{animation:%s}" % (name, ",".join(use for _, use in rounds.get(name, []) + tracks)) for name, tracks in last.items()),
-            second(16.6), second(39.4), second(39.4))
+            "".join(frames for tracks in (*rounds.values(), *last.values(), *wash.values()) for frames, _ in tracks),
+            "".join(".%s{animation:%s}" % (name, ",".join(
+                use for parts in (rounds, last, wash) for _, use in parts.get(name, []))) for name in {**last, **wash}),
+            second(final, 16.6), second(final, 39.4), second(final, 39.4))
+        if rows:
+            css += "<style>.grime{animation:grime 1s step-end}@keyframes grime{from,to{opacity:1}}</style>"
 
     def part(name, x, y, body, extra=""):
         return '<g%s transform="translate(%d %d)%s">%s</g>' % (' class="%s"' % name if busy else "", x, y, extra, body)
@@ -521,12 +591,13 @@ def signs(top, busy):
         part("sign1", END1, deck, layer("turn1", works_sign(), True, ' style="transform-origin:0 -22px"')),
         part("sign2", END2, deck, layer("turn2", speed_sign(), True, ' style="transform-origin:0 -14px"')),
         '<g class="bags">%s</g>' % "".join(part("bag%d" % i, x, deck, bag()) for i, (x, _) in reversed(list(enumerate(BAGS, 1)))),
-        part("robot", ROOF_DOOR, deck, '<g transform="scale(1.3)">%s</g>' % "".join([
+        part("robot", ROOF_DOOR, deck, (layer("wipe", tools(rows), False) if rows else "") + '<g transform="scale(1.3)">%s</g>' % "".join([
             layer("walk", '<path class="leg" d="M0 -5.5V-.8" stroke="%s" stroke-width="2.4"%s style="transform-origin:0 -5.5px"/>' % (steel, limbs) * 2, False),
             layer("stand", line("M-1.9 -5V-.8M1.9 -5V-.8", steel, 2.4, limbs)),
             layer("up", line("M-3.4 -9.6L-7.4 -18M3.4 -9.6L7.4 -18", "#12302e", 3.4, limbs) + line("M-3.4 -9.6L-7.4 -18M3.4 -9.6L7.4 -18", steel, 2, limbs), False),
             layer("down", line("M-3.6 -9.8L-5 -5.5M3.6 -9.8L5 -5.5", steel, 1.9, limbs)),
             vest(-5), head("eyes"),
+            layer("back", '<rect x="-4.5" y="-15.8" width="9" height="5.2" rx=".8" fill="#c3cfcc"/>' + line("M-2.4 -14h4.8M-2.4 -12.4h4.8", "#5f757a", .8), False) if rows else "",
             line("M0 -19.8v-2.6", steel, 1), '<circle cy="-23" r="1.6" fill="#58d68d"/>', layer("busy", '<circle cy="-23" r="1.6" fill="#ff6b4a"/>', False),
             layer("alarm", '<path d="M-1.5 -37h3l-.6 7h-1.8zM-1.3 -28.6h2.6v2.6h-2.6z" fill="#ff6b4a"/>', False),
             layer("done", '<circle cy="-30.4" r="4.6" fill="#2fae6b"/>' + line("M-2.2 -30.3l1.6 1.7l2.9 -3.4", "#fff", 1.4, limbs)),
@@ -573,84 +644,29 @@ def speed_sign():
                     text("bold", "30", 0, -23.7, 12, "#1d2b22", -.4, "middle")])
 
 
-def panes(windows, color, extra=""):
-    return fill([(x, y, 6.5, 4.4) for _, _, x, y in windows], color, extra)
-
-
-def washing(windows, high):
-    """Floors the gondola has already passed, drawn clean, and the wet and foamy look of a floor while it is being washed. The drawn frame is
-    the one for reduced motion: the gondola half way down, the floors above it already clean."""
-    mid = high // 2
-    out = []
-    for floor in range(high):
-        row = [pane for pane in windows if pane[0] == floor]
-        done = floor >= mid
-        out.append('<g class="glass f%d"%s>%s</g>' % (floor, "" if done else ' opacity="0"', panes(row, GLASS)))
-        out.append('<g class="wet f%d" opacity="0">%s%s%s</g>' % (
-            floor, panes(row, WASH), fill([(x + 1.2, y - 1.1, 2.2, 1.6) for _, _, x, y in row], FOAM, ' fill-opacity=".9"'),
-            fill([(x + .6, y + 1.7, 5.2, .8) for _, _, x, y in row], FOAM, ' fill-opacity=".8"')))
-    return "".join(out)
-
-
-def cleaner(x):
-    """A window cleaner in the same vest and helmet as the robot on the roof."""
-    return '<g transform="translate(%.1f 0) scale(.92)">%s%s</g>' % (
-        x, vest(-4.2), head("lids"))
-
-
-def gondola(top):
-    """A suspended cradle on the left of the front, clear of the crane platform beside the tower. Drawn half way down, for reduced motion."""
-    mid, hang = top / 2, top - 16  # the ropes leave the davits just above the roof
-    length = mid - hang
-    sign, size = "MAINTENANCE", 7.2
-    width = text_width("sans", sign, size, .2) + 8
-    ropes = "".join('<g class="ropes" transform="translate(%d %.1f) scale(1 %.2f)">%s</g>' % (
-        GONDOLA, hang, length, line("M%d 0V1" % dx, CREAM, 1.4)) for dx in (-16, 16))
-    body = "".join([
-        '<path d="M-34 0h68v13h-68z" fill="#c9b48f" stroke="#12302e" stroke-width="1.2"/>',
-        '<path d="M-34 0h68v3.4h-68z" fill="%s"/>' % YELLOW,
-        cleaner(-12), cleaner(10),
-        line("M22 -3h12", "#dfe7e2", 1.8, ' stroke-linecap="round"'),
-        '<rect x="%.1f" y="13.4" width="%.1f" height="8.4" rx="1.2" fill="%s"/>' % (-width / 2, width, YELLOW),
-        text("sans", sign, 0, 19.8, size, "#1d2b22", .2, "middle"),
-    ])
-    deck = top - 4
-    davits = line("M%d %dv-12M%d %dv-12M%d %dH%d" % (GONDOLA - 16, deck, GONDOLA + 16, deck, GONDOLA - 16, hang, GONDOLA + 16), ORANGE, 1.8)
-    return davits + ropes + '<g class="gondola" transform="translate(%d %.1f)">%s</g>' % (GONDOLA, mid, body)
-
-
 def site(f, x, ground, dates, number, label, highest):
     """The tower with its crane, and what the last seven days added to it. `dates` marks how high it was week by week, `number` and `label`
     are the sizes of the texts, and `highest` is as far up as they may go."""
-    drawing, top, windows = tower(f)
-    high = -top // FLOOR
-    busy = any(count for day, count, _ in f.days if (f.last_day - day).days < 3)
-    pause = on_break(f)
-    wash = washing(windows, high) if pause and high else ""
-    out = ['<g transform="translate(%d %d)">%s<g class="g">%s</g><g class="n">%s' % (x, ground, crane(top), drawing, wash)]
+    rows = washed(f)
+    drawing, top = tower(f, rows)
+    out = ['<g transform="translate(%d %d)">%s<g class="g">%s</g><g class="n">' % (x, ground, crane(top), drawing)]
     edge = -16
     if dates:
-        edge = -196
-        for day, y, baseline in week_marks(f):
-            out.append(line("M-7 %dh-9" % y, CREAM, 1.8) + text("mono", short(day), DATE_RIGHT, baseline, 19, CREAM, -.4, "end"))
+        edge = -98
+        marks, day = [], f.last_day
+        while f.days and day >= f.days[0][0] and len(marks) < 6:
+            y = -f.floors(day) * FLOOR
+            if y < -8 and (not marks or y - marks[-1] >= 22):  # marks that would touch are left out
+                marks.append(y)
+                out.append(line("M-7 %dh-9" % y, CREAM, 1.8) + text("mono", short(day), -21, y + 6.5, 19, CREAM, -.4, "end"))
+            day -= datetime.timedelta(days=WEEK)
     if f.week:
         low = -((f.total - f.week) // f.size) * FLOOR
         middle = max(highest, min((top + low) / 2 + 6, -136))  # above the board
-        # On a phone the crane platform passes beside the tower, so a break label stays left of it and splits onto two lines.
-        text_at = ASIDE - 38 - 6 if pause and not dates else edge - 14
-        week_size = 36 if pause and not dates else number
         out.append(line("M%d %dh-7V%dh7" % (edge + 7, top, max(low, top + 2)), ORANGE, 2.6))
-        out.append(text("bold", "+" + big(f.week), text_at, middle, week_size, CREAM, -.6, "end"))
-        if pause and not dates:
-            out.append(text("sans", "maintenance", text_at, middle + label + 5, 14, ORANGE, 0, "end"))
-            out.append(text("sans", "week", text_at, middle + label + 20, 14, ORANGE, 0, "end"))
-        else:
-            caption = "maintenance week" if pause else "last 7 days"
-            size = 14 if pause else label
-            out.append(text("sans", caption, text_at, middle + label + 5, size, ORANGE, 0, "end"))
-    if pause and high:
-        out.append(gondola(top))
-    out.append("</g>%s</g>" % signs(top, busy))
+        out.append(text("bold", "+" + big(f.week), edge - 14, middle, number, CREAM, -.6, "end"))
+        out.append(text("sans", "last 7 days", edge - 14, middle + label + 5, label, ORANGE, 0, "end"))
+    out.append("</g>%s</g>" % signs(top, at_work(f), rows))
     return "".join(out)
 
 
@@ -659,8 +675,7 @@ def convoy(f, x, y, scale):
     of trucks is rounded as in the legend."""
     trucks = round(f.tokens / f.load, 1)
     count = math.ceil(trucks)
-    parked = on_break(f)
-    out = ['<g transform="translate(%d %d) scale(%s)"><g class="convoy%s">' % (x, y, scale, " parked" if parked else "")]
+    out = ['<g transform="translate(%d %d) scale(%s)"><g class="convoy">' % (x, y, scale)]
     for i in range(count):
         share = min(1, trucks - i)
         drum = '<use href="#drum"/>'
@@ -668,10 +683,9 @@ def convoy(f, x, y, scale):
             level = 31 * share
             drum = ('<path d="%s" fill="%s" stroke="%s" stroke-width="1.8"/><clipPath id="level"><rect y="%.1f" width="64" height="%.1f"/></clipPath>'
                     '<g clip-path="url(#level)">%s</g>') % (BARREL, DARK, CREAM, -19 - level, level, drum)
-        lamp = '<rect x="87" y="-22" width="4" height="5" rx="1" fill="#6d847c"/>' if parked else ""
-        out.append('<g transform="translate(%d)"><use href="#truck"/>%s%s</g>' % ((count - 1 - i) * TRUCK, drum, lamp))
-    if count and not parked:
-        out.append('<path class="beam" d="M%d -22l62 -6v26l-62 -12z" fill="url(#beam)"/>' % ((count - 1) * TRUCK + 90))
+        out.append('<g transform="translate(%d)"><use href="#truck"/>%s</g>' % ((count - 1 - i) * TRUCK, drum))
+    if count:
+        out.append('<path d="M%d -22l62 -6v26l-62 -12z" fill="url(#beam)"/>' % ((count - 1) * TRUCK + 90))
     out.append("</g></g>")
     return "".join(out)
 
@@ -711,11 +725,11 @@ def caption(x, top, middle):
 def wide(f):
     width, height, ground = 1200, 520, 444
     body = [
-        sky(width, height, ground, ((20, 8, 1180, 30), (740, 30, 1180, 118), (930, 118, 1180, 230)), range(748, 936)),
+        sky(width, height, ground, ((20, 8, 1180, 30), (740, 30, 1180, 118), (930, 118, 1180, 230)), range(830, 936)),
         site(f, 936, ground, True, 46, 20, -ground),
         '<rect y="%d" width="%d" height="%d" fill="#0c2422"/><rect y="%d" width="%d" height="3" fill="%s"/>' % (ground, width, height - ground, ground, width, CREAM),
         line("M-10 %dH%d" % (ground + 17, width), SAGE, 2, ' stroke-opacity=".45" stroke-dasharray="26 18"'),
-        board(f, 572, ground, 1),
+        board(f, 664, ground, 1),
         convoy(f, 56, ground + 3, 1),
         text("sans", truck_legend(f), 56, ground + 53, 20, SAGE),
         text("sans", tower_legend(f), width - 40, ground + 53, 20, SAGE, 0, "end"),
@@ -759,11 +773,11 @@ def svg(f, width, height, glow, ground, body):
         '<title id="title">Maciej Drążkowski (Maciekod), construction entrepreneur, open-source design and build</title>',
         '<desc id="desc">A tower under construction, %s: %s GitHub contributions in total, %s in the last 7 days, best day %s with %s. '
         'Concrete trucks, %s: %s AI tokens, rank %d of %s on Tokscale, %s. '
-        'Two road signs, token works and a speed limit of 30, fall off the roof five times. A robot sets them up again, the last time with sandbags, and they stay.%s</desc>' % (
+        '%sTwo road signs, token works and a speed limit of 30, fall off the roof five times. A robot sets them up again, the last time with sandbags, and they stay.</desc>' % (
             tower_legend(f), format(f.total, ","), format(f.week, ","), short(f.peak_day), format(f.peak, ","),
             truck_legend(f), big(f.tokens), f.rank, format(f.users, ","), updated(f),
-            " A quiet week: a window-cleaning crew washes the tower, and the concrete trucks are parked." if on_break(f) else ""),
-        style(f),
+            "After a quiet week a robot washes the windows of the newest floors. " if washed(f) else ""),
+        style(),
         defs(width, height, glow, ground),
         '<g clip-path="url(#c)">',
         *body,
@@ -794,100 +808,15 @@ def defs(width, height, glow, ground):
         '<path d="M61 -12v-31q0 -3 3 -3h13q3 0 5 3l7 13q1 2 1 4v14z" fill="url(#cab)"/>'
         '<path d="M69 -41h8q2 0 3 2l5 10h-16z" fill="#12302e"/><path d="M71 -39h4l-3 8h-1z" fill="#fff" fill-opacity=".25"/>'
         '<path d="M65 -26h4" stroke="#7d4f33" stroke-width="1.6"/><path d="M58 -11h33v4h-33z" fill="#33524c"/>'
-        '<rect class="lamp" x="87" y="-22" width="4" height="5" rx="1" fill="#fff3cf"/>%s</g>' % wheels,
+        '<rect x="87" y="-22" width="4" height="5" rx="1" fill="#fff3cf"/>%s</g>' % wheels,
         '<g id="drum"><path d="%s" fill="url(#mixer)"/><g clip-path="url(#barrel)"><path class="drum" fill="#d9824a" '
         'd="M-14 -16l16 -42h7l-16 42zM6 -16l16 -42h7l-16 42zM26 -16l16 -42h7l-16 42zM46 -16l16 -42h7l-16 42z"/></g></g>' % BARREL,
         "</defs>",
     ])
 
 
-def fall_spans():
-    """Seconds in which the first road sign is in the air, once in each round."""
-    spans, at = [], START
-    for seconds, beats in [(seconds, BEATS) for seconds in ROUNDS] + [(LAST, LAST_BEATS)]:
-        spans.append((at + seconds * 2.9 / beats, at + seconds * 5.05 / beats))
-        at += seconds
-    return spans, at
-
-
-def gondola_y(t, roof, foot, falls, scene):
-    """Height of the cradle: at the roof while a sign falls, otherwise a slow descent, and back at the roof when the loop ends."""
-    t = t % scene
-    for start, stop in falls:
-        if start <= t <= stop:
-            return roof
-    previous = max((stop for _, stop in falls if stop < t), default=0)
-    following = min((start for start, _ in falls if start > t), default=scene)
-    climb = 1.6
-    if following - t < climb:
-        reached = min(1, max(0, (following - climb - previous) / 14))
-        return roof + (foot - roof) * reached * (following - t) / climb
-    return roof + (foot - roof) * min(1, max(0, (t - previous) / 14))
-
-
-def wash_times(falls, scene):
-    """Seconds keyed on the gondola path: a half-second step, and both edges of every fall so a short drop is not skipped."""
-    times = {0.0, float(scene)}
-    at = 0.0
-    while at < scene:
-        times.add(round(at, 2))
-        at += 0.5
-    for start, stop in falls:
-        times.update(t for t in (start - 1.6, start - 0.02, start, (start + stop) / 2, stop, stop + 0.04) if 0 <= t <= scene)
-    return sorted(times)
-
-
-def wash_style(f):
-    """The gondola waits at the roof while a road sign falls, then washes its way down, and climbs back before the next fall."""
-    high = f.total // f.size
-    if not on_break(f) or not high:
-        return ""
-    top = -high * FLOOR
-    mid, hang, foot, roof = top / 2, top - 16, FOOT, top + 16  # ropes leave the davits; the cradle stops above a fallen road sign
-    busy = any(count for day, count, _ in f.days if (f.last_day - day).days < 3)
-    falls, _ = fall_spans() if busy else ([], 0)  # a still roof has no falling signs to wait for
-    scene = 96
-    times = wash_times(falls, scene)
-    samples = [gondola_y(t, roof, foot, falls, scene) for t in times]
-    drop = "@keyframes drop{%s}" % "".join(
-        "%s%%{transform:translate(%dpx,%.1fpx)}" % (("%.2f" % (100 * t / scene)).rstrip("0").rstrip("."), GONDOLA, y)
-        for t, y in zip(times, samples))
-    ropes = "@keyframes ropes{%s}" % "".join(
-        "%s%%{transform:translate(%dpx,%.1fpx) scaleY(%.2f)}" % (
-            ("%.2f" % (100 * t / scene)).rstrip("0").rstrip("."), GONDOLA, hang, max(.05, (y - hang) / max(1.0, mid - hang)))
-        for t, y in zip(times, samples))
-    climb = scene - 1.6  # the last climb home, when the washed panes go back to the lit colour for the next loop
-    keys = []
-    for floor in range(high):
-        y = 2 - (floor + 1) * FLOOR
-        wet = glass = None
-        for t, gy in zip(times, samples):
-            if wet is None and gy + 13 >= y:  # the bottom of the cradle has reached the window row
-                wet = 100 * t / scene
-            if wet is not None and glass is None and gy >= y + 10:
-                glass = 100 * t / scene
-        if wet is None:
-            continue
-        glass = glass if glass is not None else min(99, wet + 8)
-        keys.append("@keyframes wet%d{0%%,%.2f%%{opacity:0}%.2f%%,%.2f%%{opacity:1}%.2f%%,100%%{opacity:0}}" % (
-            floor, wet, min(99, wet + .4), glass, min(99.5, glass + .4)))
-        keys.append("@keyframes glass%d{0%%,%.2f%%{opacity:0}%.2f%%,%.2f%%{opacity:1}%.2f%%,100%%{opacity:0}}" % (
-            floor, glass, min(99, glass + .5), 100 * climb / scene, min(99.5, 100 * (climb + .8) / scene)))
-        keys.append(".wet.f%d{animation:wet%d %ds linear}.glass.f%d{animation:glass%d %ds linear}" % (floor, floor, scene, floor, floor, scene))
-    clear = ["0%{opacity:1}"]
-    for start, stop in falls:
-        clear += ["%.2f%%{opacity:1}" % (100 * start / scene), "%.2f%%{opacity:0}" % (100 * (start + .04) / scene),
-                  "%.2f%%{opacity:0}" % (100 * stop / scene), "%.2f%%{opacity:1}" % (100 * (stop + .04) / scene)]
-    clear.append("100%{opacity:1}")
-    return (drop + ropes + "".join(keys) + "@keyframes clear{%s}" % "".join(clear) +
-            ".gondola{animation:drop %ds linear,clear %ds linear}.ropes{animation:ropes %ds linear,clear %ds linear}"
-            % (scene, scene, scene, scene))
-
-
-def style(f=None):
+def style():
     change = ".job path{animation:leave %ds linear infinite backwards}.work path{animation:enter %ds linear infinite backwards}" % (CYCLE, CYCLE)
-    wash = wash_style(f) if f is not None else ""
-    parked = ".parked .drum{animation:none}.parked .lamp{fill:#6d847c}" if f is not None and on_break(f) else ""
     return (
         "<style>"
         ".g{transform-box:fill-box;transform-origin:50% 100%;animation:up 2s cubic-bezier(.2,.7,.2,1) backwards}"
@@ -900,7 +829,6 @@ def style(f=None):
         "@keyframes turn{to{transform:translateX(20px)}}@keyframes blink{50%{opacity:.25}}"
         "@keyframes leave{0%,33.3%{opacity:1}35.8%,85%{opacity:0}87.5%,to{opacity:1}}"
         "@keyframes enter{0%,35%{opacity:0}37.5%,83.3%{opacity:1}85.8%,to{opacity:0}}"
-        + wash + parked +
         "@media(prefers-reduced-motion:no-preference){.job,.work{transform:var(--line)}" + change + "}"
         "@media(prefers-reduced-motion:reduce){*{animation:none!important}}"
         "</style>"

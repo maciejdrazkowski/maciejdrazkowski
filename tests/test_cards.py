@@ -50,6 +50,11 @@ def way(svg, name, beats):
     return at
 
 
+def quiet(week, total=18800):
+    """A last week of `week` contributions, after four busy ones."""
+    return facts({(DAY - datetime.timedelta(days=34)).isoformat(): total - week, DAY.isoformat(): week})
+
+
 def outside(svg, last, beat, beats):
     """Whether the robot is seen, or inside the tower."""
     keys = re.findall(r"([\d.]+)%\{opacity:(\d)\}", re.search(r"@keyframes outside%s\{(.*?\})\}" % last, svg).group(1))
@@ -187,110 +192,76 @@ class BannerTest(unittest.TestCase):
                 drawn = tuple(map(float, re.search(r'<g class="%s" transform="translate\((\S+) (\S+)\)' % name, svg).groups()))
                 self.assertEqual(at(beats), drawn)
 
+    def test_a_week_is_quiet_below_two_fifths_of_the_four_before_it(self):
+        for week, expected in ((399, True), (400, False), (401, False)):
+            self.assertEqual(header.quiet_week(quiet(week, 4000 + week)), expected, week)
+        self.assertFalse(header.quiet_week(facts()))
+        self.assertFalse(header.quiet_week(facts({})))
+        self.assertFalse(header.quiet_week(facts({"2026-12-10": 4000, "2026-12-23": 1})))  # too little history
+        self.assertFalse(header.quiet_week(facts({"2026-10-01": 4000, "2026-12-23": 1})))  # nothing in the four weeks before
+
+    def test_only_the_floors_of_a_quiet_week_are_washed(self):
+        self.assertEqual([header.washed(quiet(week)) for week in (90, 560, 1030, 1500)], [1, 2, 3, 4])
+        self.assertEqual(header.washed(facts()), 0)
+        still = {(DAY - datetime.timedelta(days=34)).isoformat(): 18000, "2026-12-20": 500}
+        self.assertEqual(header.washed(facts(still)), 0)  # no contribution in the last three days: the crane stands still
+        for total in range(12, 60000, 37):
+            f = quiet((total - 1) // 11, total)
+            self.assertTrue(1 <= header.washed(f) <= 4 and f.total // f.size >= header.washed(f) + 9, total)  # the platform stays above the door
+        for draw in LAYOUTS:
+            self.assertEqual(draw(quiet(560)).count('class="grime" opacity="0"'), 7)
+            for word in ("grime", "-wash", "washes", 'class="wipe"'):
+                self.assertNotIn(word, draw(facts()))
+
+    def test_no_window_is_left_wet_or_dusty_behind_the_robot(self):
+        for draw in LAYOUTS:
+            for rows, week in enumerate((90, 560, 1030, 1500), 1):
+                svg, seconds = draw(quiet(week)), header.WASH
+                load, robot, seen = way(svg, "load-wash", seconds), way(svg, "robot-wash", seconds), set()
+                frames = re.search(r"@keyframes film-wash\{(.*?\})\}", svg).group(1)
+                water = [(float(share) * seconds / 100, int(up)) for share, up in re.findall(r"([\d.]+)%\{[^}]*scaleY\((\d)\)", frames)]
+                self.assertEqual((water[0][1], water[-1][1]), (0, 0))
+                for (start, before), (stop, after) in zip(water, water[1:]):
+                    if before or after:  # he stands still while there is water
+                        for at in (load, robot):
+                            self.assertEqual(at(start + .01), at(stop - .01))
+                for strip, clean in re.findall(r'class="grime" opacity="0" style="animation-duration:([\d.]+)s"><path d="M([\d.]+)', svg) or self.fail("no dust"):
+                    moment = float(strip) - header.START
+                    self.assertIn(1, [up for second, up in water if abs(second - moment) < .01])  # the water covers the strip when the dust goes
+                    x, feet = robot(moment)
+                    column = (x + header.POLE - 12) / 18
+                    self.assertAlmostEqual(column, round(column), places=3)
+                    self.assertEqual(float(clean), 3 + 18 * round(column) if round(column) else 0)
+                    self.assertEqual(feet - header.REACH, tower_top(svg) + header.JIB - 2 + rows * header.FLOOR)
+                    seen.add(round(column))
+                self.assertEqual(seen, set(range(7)))
+                self.assertEqual(svg.count("#6fd0ea"), 1)  # the only water is on his squeegee
+                self.assertIn('<g class="wipe" opacity="0"><g class="film"', svg)
+
+    def test_the_robot_comes_out_of_the_door_and_rides_on_the_platform(self):
+        for draw in LAYOUTS:
+            for week in (90, 560, 1030, 1500):
+                svg, seconds = draw(quiet(week)), header.WASH
+                load, robot = way(svg, "load-wash", seconds), way(svg, "robot-wash", seconds)
+                xml.dom.minidom.parseString(svg.encode())
+                self.assertEqual(svg.count('<g class="robot"'), 1)
+                self.assertEqual(svg.count('class="lids"'), 2)  # he and the operator, with one lens each
+                for name, at in (("load", load), ("robot", robot)):  # nothing jumps before or after the washing
+                    drawn = tuple(map(float, re.search(r'<g class="%s" transform="translate\((\S+) (\S+)\)' % name, svg).groups()))
+                    self.assertEqual((at(0), at(seconds)), (drawn, drawn), name)
+                for step in range(1, seconds * 20):
+                    second = step / 20
+                    (hook, platform), (x, feet) = load(second), robot(second)
+                    if 1.95 <= second <= 18.05:
+                        self.assertAlmostEqual(feet, platform, delta=.3, msg=second)
+                        self.assertLessEqual(abs(x - hook), 35.1, second)
+                    if outside(svg, "-wash", second, seconds) != outside(svg, "-wash", second - .05, seconds):
+                        self.assertEqual(x, header.ROOF_DOOR, second)
+                first = re.search(r"sign1 \d+s linear ([\d.]+)s", svg).group(1)
+                self.assertEqual(float(first), header.START + header.WASH)  # the signs wait until he is done
+
     def test_days_after_the_last_day_are_left_out(self):
         self.assertEqual(facts({**history(), "2026-12-24": 5000}), facts())
-
-    def test_a_quiet_week_is_a_maintenance_break(self):
-        self.assertEqual(header.BREAK_SHARE, 0.4)
-        day = datetime.date(2027, 1, 2)
-
-        def weeks(previous, last):
-            data = {(datetime.date(2026, 11, 1) + datetime.timedelta(days=i)).isoformat(): 0 for i in range(70)}
-            end = day
-            for i in range(7):
-                data[(end - datetime.timedelta(days=i)).isoformat()] = last // 7
-            data[end.isoformat()] += last - 7 * (last // 7)
-            previous_end = end - datetime.timedelta(days=7)
-            for week in range(4):
-                stop = previous_end - datetime.timedelta(days=7 * week)
-                for i in range(7):
-                    data[(stop - datetime.timedelta(days=i)).isoformat()] = previous // 7
-                data[stop.isoformat()] += previous - 7 * (previous // 7)
-            return data
-
-        self.assertTrue(header.on_break(facts(weeks(1000, 399), day=day)))
-        self.assertFalse(header.on_break(facts(weeks(1000, 400), day=day)))  # 40% is not below the share
-        self.assertFalse(header.on_break(facts(weeks(1000, 401), day=day)))
-        self.assertFalse(header.on_break(facts()))  # the golden week is a busy one
-        self.assertFalse(header.on_break(facts({})))
-        self.assertFalse(header.on_break(facts({"2026-12-20": 10, "2027-01-02": 1}, day=day)))  # too little history
-        empty = {(datetime.date(2026, 11, 1) + datetime.timedelta(days=i)).isoformat(): 0 for i in range(70)}
-        empty["2026-11-01"] = 5000
-        self.assertFalse(header.on_break(facts(empty, day=day)))  # four empty weeks are no baseline
-        live = {(datetime.date(2026, 11, 15) + datetime.timedelta(days=i)).isoformat(): 0 for i in range(49)}
-        for end, total in ((datetime.date(2026, 12, 5), 673), (datetime.date(2026, 12, 12), 2688),
-                           (datetime.date(2026, 12, 19), 4100), (datetime.date(2026, 12, 26), 5477), (day, 1107)):
-            for i in range(7):
-                live[(end - datetime.timedelta(days=i)).isoformat()] = total // 7
-            live[end.isoformat()] += total - 7 * (total // 7)
-        self.assertTrue(header.on_break(facts(live, day=day)))  # 1107 is 34% of the four previous weeks
-        quiet = facts(weeks(1000, 200), day=day)
-        for draw in LAYOUTS:
-            svg = draw(quiet)
-            self.assertIn('class="gondola"', svg)
-            self.assertIn("window-cleaning crew", svg)
-            self.assertIn("parked", svg)
-            self.assertNotIn('class="gondola"', draw(facts()))
-        phone = header.phone(quiet)
-        label = 340 + float(re.search(r'translate\(([-\d.]+) -[\d.]+\) scale\(0\.0360\)', phone).group(1))
-        # The phone label ends left of the crane platform, and starts right of the rank.
-        self.assertLessEqual(label + header.text_width("bold", "+" + header.big(quiet.week), 36, -.6), 340 + header.ASIDE - 38)
-        self.assertGreater(label, 36 + header.text_width("bold", "#%d" % quiet.rank, 50, -.9))
-        caption = 340 + float(re.search(r'translate\(([-\d.]+) -[\d.]+\) scale\(0\.0140\)', phone).group(1))
-        self.assertGreater(caption, 36 + header.text_width("bold", "#%d" % quiet.rank, 50, -.9))
-
-    def test_recent_week_dates_stay_when_a_quiet_week_leaves_them_close(self):
-        day = datetime.date(2027, 1, 2)
-        counts = {}
-        start = datetime.date(2026, 11, 1)
-        for i in range((day - start).days + 1):
-            counts[(start + datetime.timedelta(days=i)).isoformat()] = 80
-        for i in range(7):
-            counts[(day - datetime.timedelta(days=i)).isoformat()] = 20  # a short last week
-        f = facts(counts, day=day)
-        marks = header.week_marks(f)
-        labels = [header.short(mark[0]) for mark in marks]
-        self.assertEqual(labels[0], "Jan 2")
-        self.assertIn("Dec 26", labels)
-        jan, dec = marks[0], marks[1]
-        self.assertLess(dec[1] - jan[1], header.DATE_GAP)  # the ticks themselves are close
-        self.assertGreaterEqual(dec[2] - jan[2], header.TEXT_GAP)  # the names are not
-        svg = header.wide(f)
-        self.assertIn("M-7 %dh-9" % jan[1], svg)
-        self.assertIn("M-7 %dh-9" % dec[1], svg)
-        self.assertLess(header.DATE_RIGHT, header.ASIDE - 38)  # the names end left of the crane platform
-        svg = header.wide(f)
-        self.assertNotIn("M871.0 391.0h2.0v12.0h-2.0z", svg)  # no house mast beside the crane platform
-
-    def test_the_gondola_waits_at_the_roof_while_a_sign_falls(self):
-        day = datetime.date(2027, 1, 2)
-        data = {(datetime.date(2026, 11, 1) + datetime.timedelta(days=i)).isoformat(): 80 for i in range(63)}
-        for i in range(7):
-            data[(day - datetime.timedelta(days=i)).isoformat()] = 10
-        quiet = facts(data, day=day)
-        self.assertTrue(header.on_break(quiet))
-        svg = header.wide(quiet)
-        frames = re.search(r"@keyframes drop\{((?:[\d.]+%\{[^}]*\})+)\}", svg).group(1)
-        keys = [(float(share), float(y)) for share, y in re.findall(
-            r"([\d.]+)%\{transform:translate\([-\d.]+px,([-\d.]+)px\)", frames)]
-        roof = -(quiet.total // quiet.size) * header.FLOOR + 16
-        falls, _ = header.fall_spans()
-        for start, stop in falls:
-            share = 100 * ((start + stop) / 2) / 96
-            for (s0, y0), (s1, y1) in zip(keys, keys[1:]):
-                if s0 <= share <= s1:
-                    y = y0 + (y1 - y0) * ((share - s0) / (s1 - s0) if s1 > s0 else 0)
-                    self.assertAlmostEqual(y, roof, delta=1.5, msg=share)
-                    break
-            else:
-                self.fail(share)
-        floors = [int(n) for n in re.findall(r"@keyframes glass(\d+)\{", svg)]
-        self.assertTrue(floors)
-        glass = re.search(r"@keyframes glass%d\{(.+?)\}@keyframes" % min(floors), svg)
-        self.assertIsNotNone(glass)
-        self.assertIn("100%{opacity:0}", glass.group(1))
-        self.assertLess(header.FOOT + 22, -44)  # the hanging sign stays above a fallen works sign, stroke included
-        self.assertLess(header.FOOT + 13, -27)  # and the cradle itself stays above the door
 
     def test_only_a_part_of_a_load_is_drawn_as_a_partly_filled_drum(self):
         for tokens, trucks, partial in ((4 * 10 ** 11, 4, False), (TOKENS, 5, True), (0, 0, False), (6 * 10 ** 11, 6, False), (601 * 10 ** 9, 5, False)):
