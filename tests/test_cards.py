@@ -73,6 +73,11 @@ def quiet(week, total=18800):
     return facts({(DAY - datetime.timedelta(days=34)).isoformat(): total - week, DAY.isoformat(): week})
 
 
+def weekly(counts):
+    """What came week by week, the newest first."""
+    return facts({(DAY - datetime.timedelta(days=7 * i)).isoformat(): count for i, count in enumerate(counts)})
+
+
 def outside(svg, last, beat, beats):
     """Whether the robot is seen, or inside the tower."""
     keys = re.findall(r"([\d.]+)%\{opacity:(\d)\}", re.search(r"@keyframes outside%s\{(.*?\})\}" % last, svg).group(1))
@@ -206,36 +211,43 @@ class BannerTest(unittest.TestCase):
                         self.assertAlmostEqual((roof if robot(beat)[1] < 0 else below)(beat), 1, places=1, msg=beat)
                     self.assertEqual((roof(0), roof(beats)), (0, 0))  # the lift is drawn open
 
-    def test_every_week_has_its_date_and_what_it_brought(self):
+    def test_the_dates_stand_at_the_height_of_that_day_with_the_sums_in_between(self):
         brought = (1128, 5477, 4100, 2688, 673, 1174, 1691, 1458)
-        f = facts({(DAY - datetime.timedelta(days=7 * i)).isoformat(): count for i, count in enumerate(brought)})
-        self.assertEqual([count for _, _, _, count in header.weeks(f)], list(brought))
-        for (_, _, low, _), (_, height, _, _) in zip(header.weeks(f), header.weeks(f)[1:]):
-            self.assertEqual(low, height)  # one week stands on the other
-        for counts in (brought, (420, 420, 420, 1128, 5477, 4100, 2688), (6300, 1128, 5477, 4100, 2688, 673, 1174, 1691, 1458), (12000, 30, 30, 30), (0, 0, 9000), (5,)):
-            f = facts({(DAY - datetime.timedelta(days=7 * i)).isoformat(): count for i, count in enumerate(counts)})
-            svg = header.wide(f)
-            dates = [(int(height), int(at)) for height, at in re.findall(r"M-7 (-\d+)h-2L-16 (-\d+)", svg)]
-            amounts = [float(y) for y in re.findall(r"translate\(-[\d.]+ (-[\d.]+)\) scale\(0\.0170\)", svg)]
-            expected = [height for _, height, _, _ in header.weeks(f) if height < -8]
-            self.assertEqual([height for height, _ in dates], expected[:len(dates)])
-            self.assertGreaterEqual(len(dates), len(expected) - 1)  # only the lowest one may have no place above the ground
-            for (_, above), (_, at) in zip(dates, dates[1:]):
-                self.assertGreaterEqual(at - above, 20)  # no date touches another
-            for above, at in zip(amounts, amounts[1:]):
-                self.assertGreaterEqual(at - above, 18)
-            if counts == brought:
-                self.assertEqual((len(dates), len(amounts)), (8, 7))
+        svg = header.wide(weekly(brought))  # a floor is 460 contributions
+        for date, height, y in (("Dec 23", -312, -314), ("Dec 16", -296, -294), ("Dec  9", -200, -200), ("Dec  2", -128, -128), ("Nov 25", -80, -80), ("Nov  4", -24, -24)):
+            self.assertIn('d="M-7 %dh-9"' % height, svg)
+            self.assertIn(header.text("mono", date, -21, y + 6.5, 19, header.CREAM, -.4, "end"), svg)
+        for amount, y in (("+5.5K", -247), ("+4.1K", -164), ("+2.7K", -104), ("+3.5K", -52)):  # the last one is three short weeks together
+            self.assertIn(header.text("bold", amount, -21, y + 6.5, 18, header.SAGE, -.2, "end"), svg)
+        self.assertEqual((svg.count("scale(0.0190)"), svg.count("scale(0.0180)")), (6, 4))
 
-    def test_the_trucks_and_the_weeks_leave_room_for_the_board(self):
+        for counts in (brought, (420, 420, 420, *brought), (6300, *brought), (420,) * 14 + brought, (0, *brought), (12000, 30, 30, 30), (0, 0, 9000), (5,)):
+            f = weekly(counts)
+            column = sorted(float(y) for y in re.findall(r"translate\(-[\d.]+ (-[\d.]+)\) scale\(0\.01[89]0\)", header.wide(f)))
+            for above, below in zip(column, column[1:]):
+                self.assertGreaterEqual(below - above, 20, counts)  # no text touches another
+            self.assertLess(column[-1], -2)  # nor the ground
+            week_ago = DAY - datetime.timedelta(days=7)
+            if f.floors(DAY) > f.floors(week_ago) > 1:  # the bracket of the last seven days has a date at both ends
+                self.assertEqual([day for day, _, _ in header.weeks(f)[:2]], [DAY, week_ago])
+
+    def test_the_rope_has_a_gap_at_every_text_in_its_way(self):
+        for draw, sizes in ((header.wide, ("18",)), (header.phone, ("40", "22"))):
+            svg = draw(facts())
+            gaps = [tuple(map(float, gap)) for gap in re.findall(r"M(-[\d.]+) (-[\d.]+)h([\d.]+)v([\d.]+)h", re.search(r'<clipPath id="behind">.*?</clipPath>', svg).group())]
+            gaps = sorted((top, top + height) for left, top, width, height in gaps if left < header.ASIDE < left + width)
+            texts = [(float(y), int(size)) for x, y, size in re.findall(r"translate\((-[\d.]+) (-[\d.]+)\) scale\(0\.0(\d\d)0\)", svg) if size in sizes and float(x) < header.ASIDE]
+            self.assertEqual(len(texts), 2)
+            for y, size in texts:  # from the top of the digits to the tail of a y
+                self.assertEqual(len([1 for top, bottom in gaps if top < y - .73 * size and y + .21 * size < bottom]), 1)
+            for (_, bottom), (top, _) in zip(gaps, gaps[1:]):  # where two gaps met, the rope would be seen
+                self.assertLess(bottom, top)
+
+    def test_the_trucks_and_their_light_end_before_the_board(self):
         for tokens in range(4 * 10 ** 11, 24 * 10 ** 11, 10 ** 10):
             svg = header.wide(facts(tokens=tokens))
             size = float(re.search(r"translate\(56 447\) scale\(([\d.]+)\)", svg).group(1))
-            self.assertLess(56 + size * (svg.count('href="#truck"') * header.TRUCK - 8), 600, tokens)
-        for week in range(100, 6600, 100):
-            svg = header.phone(facts({(DAY - datetime.timedelta(days=7)).isoformat(): 6691 - week, DAY.isoformat(): week}))
-            for y in re.findall(r"translate\(-[\d.]+ (-[\d.]+)\) scale\(0\.0190\)", svg):
-                self.assertLess(float(y) + 4, -112, week)  # the top of the board
+            self.assertLess(56 + size * (svg.count('href="#truck"') * header.TRUCK + 52), 664, tokens)
 
     def test_the_sandbags_come_out_of_the_tower_and_go_up_on_the_platform(self):
         for draw in LAYOUTS:

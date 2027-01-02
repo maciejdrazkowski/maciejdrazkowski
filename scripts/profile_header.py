@@ -2,7 +2,7 @@
 """Render the profile banner as SVG (stdlib only), one for wide screens and one for phones.
 
 A tower grows with every GitHub contribution and concrete trucks stand for the AI tokens. The tower counts all contributions so far, so it
-does not get lower on quiet days, they only stop it growing. Beside it stand the weeks, with their dates and what each of them brought, and
+does not get lower on quiet days, they only stop it growing. The dates beside it show how fast it went up, with what came in between, and
 the floors of the last seven days are orange. On the roof a robot fights with two road signs, see signs(). In a quiet week it first washes
 the windows of the newest floors, see washed()."""
 import datetime
@@ -21,6 +21,7 @@ TOKSCALE_USER = "maciejdrazkowski"
 FRONT, SIDE, SLOPE = 132, 52, -0.36  # the tower: width of the front and of the side wall, rise of the side wall per unit to the right
 ROOF_DOOR = 80                       # the door of the lift shaft on the roof
 MAST = FRONT + SIDE + 26             # the crane, measured from the left edge of the tower
+ROOM = 40                            # between two dates beside the tower, for the number of contributions between them
 FLOOR, MAX_FLOORS = 8, 40            # height of a floor; floors of the highest tower
 MAX_TRUCKS, TRUCK = 6, 100           # trucks at most; distance between two of them
 WEEK = 7
@@ -586,12 +587,12 @@ def bucket():
             '<path d="M-3.3 -6q.1 -1.7 1.7 -1.3q1.4 -1.4 2.7 0q1.8 -.4 2.2 1.3z" fill="#fff"/>')
 
 
-def signs(top, busy, rows=0):
+def signs(top, busy, rows=0, gaps=()):
     """Two road signs fall off the roof. A robot walks down through the tower, puts them on the platform of the crane, walks up and sets them
     up again, faster every time. The fifth time he brings sandbags along, and the signs stay. A round starts and ends with the signs on the
     roof, which is also what is drawn without animations and on a quiet site. Nobody is ever under the load or under the falling signs: the
     robot is inside the tower then, waits until the platform has landed, and it leaves the ground only after he has. When there are `rows` floors
-    to wash, he does that first."""
+    to wash, he does that first. The rope has `gaps`, (left, top, width, height), at the texts beside the tower."""
     rail, deck, high = top - JIB + 4, top - 7, top - 28
     stairs = -top - 3 * FLOOR
     css = ""
@@ -633,7 +634,9 @@ def signs(top, busy, rows=0):
             for i, x in enumerate((WAIT1, WAIT2), 1)]
     out += [
         part("trolley", HOOK, rail, fill([(-8, -6, 16, 6)], CREAM)),
-        part("rope", HOOK, rail, fill([(-.8, 0, 1.6, 1)], CREAM), " scale(1 %d)" % (high - 40 - rail)),
+        '<clipPath id="behind"><path clip-rule="evenodd" d="M-300 %dh800V0h-800z%s"/></clipPath><g clip-path="url(#behind)">%s</g>' % (
+            top - JIB, "".join("M%.1f %.1fh%.1fv%.1fh-%.1fz" % (left, y, width, height, width) for left, y, width, height in gaps),
+            part("rope", HOOK, rail, fill([(-.8, 0, 1.6, 1)], CREAM), " scale(1 %d)" % (high - 40 - rail))),
         part("load", HOOK, high, line("M-35 0L0 -40L35 0", CREAM, 1.4) + fill([(-38, 0, 76, 5)], CREAM)),
         part("sign1", END1, deck, layer("turn1", works_sign(), True, ' style="transform-origin:0 -22px"')),
         part("sign2", END2, deck, layer("turn2", speed_sign(), True, ' style="transform-origin:0 -14px"')),
@@ -700,57 +703,50 @@ def speed_sign():
 
 
 def weeks(f):
-    """The weeks up to the last day, newest first, as long as the tower shows them: (last day, height then, height a week before, contributions)."""
-    out, day = [], f.last_day
-    while f.floors(day):
-        before = day - datetime.timedelta(days=WEEK)
-        out.append((day, -f.floors(day) * FLOOR, -f.floors(before) * FLOOR, sum(count for date, count, _ in f.days if before < date <= day)))
-        day = before
+    """The dates beside the tower, newest first: [day, height of the tower then, middle of the text]. The last seven days have both their dates,
+    which move apart when they would touch. After that a date comes only when there is room for a number above it, so short weeks go together."""
+    out, day, week = [], f.last_day, datetime.timedelta(days=WEEK)
+    while f.floors(day) > 1:
+        y = -f.floors(day) * FLOOR
+        if not out or y - out[-1][2] >= ROOM:
+            out.append([day, y, y])
+        elif day == f.last_day - week and y > out[0][1]:
+            apart = max(0, 20 - (y - out[0][1])) / 2
+            out[0][2] -= apart
+            out.append([day, y, y + apart])
+        day -= week
     return out
 
 
-def ruler(past, edge, below):
-    """All weeks beside the tower, like the chain of measures on a drawing: the last day of each at its height, and what the earlier ones brought
-    at their brackets. What would touch the text above it moves down, a date together with its tick, and is left out only when it would have to go
-    too far. `below` is where the text about the last seven days ends."""
-    out, date = [], None
-    for i, (day, y, low, count) in enumerate(past):
-        at = y if date is None else max(y, date + 20)
-        if at - y <= 6 * FLOOR and at < -8:
-            out.append(line("M-7 %dh-2L-16 %d" % (y, at), CREAM, 1.8) + text("mono", short(day), -21, at + 6.5, 19, CREAM, -.4, "end"))
-            date = at
-        middle = min((y + low) / 2 + 6, -6)
-        if i and low > y:
-            out.append(line("M%d %dh-7V%dh7" % (edge + 7, y + 2, low - 2), SAGE, 1.8, ' stroke-opacity=".7"'))
-            if below + 18 <= min(middle + 10, -6):
-                below = max(middle, below + 18)
-                out.append(text("bold", "+" + big(count), edge - 14, below, 17, SAGE, -.2, "end"))
-    return "".join(out)
-
-
 def site(f, x, ground, dates, number, label, highest):
-    """The tower with its crane, and what the last weeks added to it: all of them with their `dates`, or only the last seven days and the week
-    before. `number` and `label` are the sizes of the texts, and `highest` is as far up as they may go."""
-    rows, past = washed(f), weeks(f)
+    """The tower with its crane, and what the last seven days added to it. `dates` marks how high it was week by week and what came in between,
+    `number` and `label` are the sizes of the texts, and `highest` is as far up as they may go."""
+    rows, gaps = washed(f), []
     drawing, top = tower(f, rows)
     out = ['<g transform="translate(%d %d)">%s<g class="g">%s</g><g class="n">' % (x, ground, crane(top), drawing)]
-    edge, below = -98 if dates else -16, top - 40
+
+    def beside(right, *lines):
+        """Lines of text beside the tower, (font, value, y, size, color, spacing), with one gap for all of them in the rope of the crane."""
+        width = max(text_width(font, value, size, spacing) for font, value, _, size, _, spacing in lines) + 6
+        above, under = lines[0][2] - lines[0][3], lines[-1][2] + .3 * lines[-1][3]
+        gaps.append((right + 3 - width, above, width, under - above))
+        out.extend(text(font, value, right, y, size, color, spacing, "end") for font, value, y, size, color, spacing in lines)
+
+    edge = -16
+    if dates:
+        edge, marks, week = -98, weeks(f), datetime.timedelta(days=WEEK)
+        for (day, y, at), (earlier, _, below) in zip(marks, marks[1:] + [(datetime.date.min, 0, 0)]):
+            # The rope hangs between the month and the day.
+            out.append(line("M-7 %dh-9" % y, CREAM, 1.8) + text("mono", "%s %2d" % (day.strftime("%b"), day.day), -21, at + 6.5, 19, CREAM, -.4, "end"))
+            # The last seven days have their number at the bracket, unless they finished no floor.
+            if below - at >= ROOM and (day < f.last_day or f.floors(day) == f.floors(day - week)):
+                beside(-21, ("bold", "+" + big(sum(count for date, count, _ in f.days if earlier < date <= day)), (at + below) / 2 + 6.5, 18, SAGE, -.2))
     if f.week:
         low = -((f.total - f.week) // f.size) * FLOOR
         middle = max(highest, min((top + low) / 2 + 6, -136))  # above the board
-        if dates and len(past) > 1 and past[1][2] > past[1][1]:  # up a little, if that makes room for the week before
-            middle -= min(24, max(0, middle + label + 11 - (past[1][1] + past[1][2]) / 2))
-        below = middle + label + 5
         out.append(line("M%d %dh-7V%dh7" % (edge + 7, top, max(low, top + 2)), ORANGE, 2.6))
-        out.append(text("bold", "+" + big(f.week), edge - 14, middle, number, CREAM, -.6, "end"))
-        out.append(text("sans", "last 7 days", edge - 14, below, label, ORANGE, 0, "end"))
-    if dates:
-        out.append(ruler(past, edge, below + 4))
-    elif f.week and below < -180 and len(past) > 1 and past[1][2] > past[1][1]:  # above the board
-        _, y, low, count = past[1]
-        out.append(line("M%d %dh-7V%dh7" % (edge + 7, y + 2, low), SAGE, 2, ' stroke-opacity=".7"'))
-        out.append(text("bold", "+" + big(count), edge - 14, below + 34, 28, SAGE, -.4, "end") + text("sans", "week before", edge - 14, below + 55, 19, SAGE, 0, "end"))
-    out.append("</g>%s</g>" % signs(top, at_work(f), rows))
+        beside(edge - 14, ("bold", "+" + big(f.week), middle, number, CREAM, -.6), ("sans", "last 7 days", middle + label + 5, label, ORANGE, 0))
+    out.append("</g>%s</g>" % signs(top, at_work(f), rows, gaps))
     return "".join(out)
 
 
@@ -808,13 +804,13 @@ def caption(x, top, middle):
 
 def wide(f):
     width, height, ground = 1200, 520, 444
-    size = min(1, round(5.2 / max(1, math.ceil(round(f.tokens / f.load, 1))), 2))  # six trucks are hardly longer than five: the board needs its place
+    size = min(1, round(5.2 / max(1, math.ceil(round(f.tokens / f.load, 1))), 2))  # six trucks are hardly longer than five and stay clear of the board
     body = [
-        sky(width, height, ground, ((20, 8, 1180, 30), (740, 30, 1180, 118), (930, 118, 1180, 230)), range(776, 936)),
+        sky(width, height, ground, ((20, 8, 1180, 30), (740, 30, 1180, 118), (930, 118, 1180, 230)), range(830, 936)),
         site(f, 936, ground, True, 46, 20, -ground),
         '<rect y="%d" width="%d" height="%d" fill="#0c2422"/><rect y="%d" width="%d" height="3" fill="%s"/>' % (ground, width, height - ground, ground, width, CREAM),
         line("M-10 %dH%d" % (ground + 17, width), SAGE, 2, ' stroke-opacity=".45" stroke-dasharray="26 18"'),
-        board(f, 600, ground, 1),
+        board(f, 664, ground, 1),
         convoy(f, 56, ground + 3, size),
         text("sans", truck_legend(f), 56, ground + 53, 20, SAGE),
         text("sans", tower_legend(f), width - 40, ground + 53, 20, SAGE, 0, "end"),
