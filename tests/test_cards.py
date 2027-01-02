@@ -36,16 +36,38 @@ def tower_top(svg):
 ROUNDS = (("", header.BEATS), ("-last", header.LAST_BEATS))  # the rounds after which the signs fall again, and the last one
 
 
+def easing(timing):
+    """The share of a move that is done after a share of its time."""
+    if timing == "linear":
+        return lambda share: share
+    x1, y1, x2, y2 = map(float, re.fullmatch(r"cubic-bezier\((.*)\)", timing).group(1).split(","))
+
+    def at(share):
+        if share in (0, 1):
+            return share
+        low, high = 0, 1
+        for _ in range(30):
+            middle = (low + high) / 2
+            if 3 * (1 - middle) ** 2 * middle * x1 + 3 * (1 - middle) * middle ** 2 * x2 + middle ** 3 < share:
+                low = middle
+            else:
+                high = middle
+        return 3 * (1 - low) ** 2 * low * y1 + 3 * (1 - low) * low ** 2 * y2 + low ** 3
+    return at
+
+
 def way(svg, name, beats):
     """Where an element of the scene with the road signs is at a given beat."""
     frames = re.search(r"@keyframes %s\{((?:[\d.]+%%\{[^}]*\})+)\}" % name, svg).group(1)
-    keys = [tuple(map(float, key)) for key in re.findall(r"([\d.]+)%\{transform:translate\(([-\d.]+)px,([-\d.]+)px\)", frames)]
+    usual = re.search(r"[:,]%s \d+s (\S+) " % name, svg).group(1)
+    keys = [(float(share), float(x), float(y), easing(timing or usual)) for share, x, y, timing in re.findall(
+        r"([\d.]+)%\{transform:translate\(([-\d.]+)px,([-\d.]+)px\)(?:;animation-timing-function:([^}]+))?\}", frames)]
 
     def at(beat):
         share = 100 * beat / beats
-        for (start, x0, y0), (stop, x1, y1) in zip(keys, keys[1:]):
+        for (start, x0, y0, done), (stop, x1, y1, _) in zip(keys, keys[1:]):
             if share <= stop:
-                part = (share - start) / (stop - start)
+                part = done((share - start) / (stop - start))
                 return x0 + (x1 - x0) * part, y0 + (y1 - y0) * part
     return at
 
@@ -71,6 +93,11 @@ def switches(svg, name, beats):
 def quiet(week, total=18800):
     """A last week of `week` contributions, after four busy ones."""
     return facts({(DAY - datetime.timedelta(days=34)).isoformat(): total - week, DAY.isoformat(): week})
+
+
+def cabs(svg):
+    """The number of trucks."""
+    return len(re.findall(r"M\d+ -12v-31", svg))
 
 
 def weekly(counts):
@@ -143,7 +170,7 @@ class BannerTest(unittest.TestCase):
     def test_the_caption_changes_from_left_to_right_within_one_cycle(self):
         for draw in LAYOUTS:
             svg = draw(facts())
-            for name, letters in (("job", 24), ("work", 25)):
+            for name, letters in (("job", 12), ("work", 13)):
                 late = [float(s) for s in re.findall(r"animation-delay:([\d.]+)s", re.search(r'<g class="%s".*?</g></g>' % name, svg).group())]
                 self.assertEqual(len(late), letters)
                 self.assertEqual(late, sorted(late))
@@ -189,7 +216,7 @@ class BannerTest(unittest.TestCase):
     def test_the_signs_fall_five_times_and_then_stay(self):
         for draw in LAYOUTS:
             svg = draw(facts())
-            rounds = [(int(length), float(start)) for length, start in re.findall(r"sign1(?:-last)? (\d+)s linear ([\d.]+)s", svg)]
+            rounds = [(int(length), float(start)) for length, start in re.findall(r"sign1(?:-last)? (\d+)s \S+ ([\d.]+)s", svg)]
             self.assertEqual(len(rounds), 5)
             for (length, start), (_, following) in zip(rounds, rounds[1:]):
                 self.assertAlmostEqual(start + length, following)
@@ -243,11 +270,58 @@ class BannerTest(unittest.TestCase):
             for (_, bottom), (top, _) in zip(gaps, gaps[1:]):  # where two gaps met, the rope would be seen
                 self.assertLess(bottom, top)
 
-    def test_the_trucks_and_their_light_end_before_the_board(self):
+    def test_the_trucks_end_before_the_board_and_their_light_goes_behind_it(self):
         for tokens in range(4 * 10 ** 11, 24 * 10 ** 11, 10 ** 10):
             svg = header.wide(facts(tokens=tokens))
-            size = float(re.search(r"translate\(56 447\) scale\(([\d.]+)\)", svg).group(1))
-            self.assertLess(56 + size * (svg.count('href="#truck"') * header.TRUCK + 52), 664, tokens)
+            self.assertLess(56 + cabs(svg) * header.TRUCK - 8, 664, tokens)
+            self.assertLess(svg.index('fill="url(#beam)"'), svg.index('<rect y="-100" width="164"'))
+
+    def test_the_words_on_the_sign_fit_and_can_be_read_at_the_size_github_shows(self):
+        sign = header.works_sign()
+        left, top, width, height = (float(n) for n in re.search(r'<rect x="(\S+)" y="(\S+)" width="(\S+)" height="(\S+)"', sign).groups())
+        narrower = float(re.search(r'<g transform="scale\((\S+) 1\)">', sign).group(1))
+        words = [(float(x), float(y), 1000 * float(scale)) for x, y, scale in re.findall(r"translate\((-\S+) (-\S+)\) scale\((\S+)\)", sign)]
+        self.assertEqual(len(words), 2)
+        for x, y, size in words:
+            self.assertGreater(.728 * size * 846 / 1200, 6.5)  # the height of a capital letter in pixels: the banner is 846 wide there
+            self.assertGreater(x * narrower, left + 2)
+            self.assertTrue(top + 1.5 < y - .728 * size and y < top + height - 1.5)
+
+    def test_letters_and_trucks_are_moved_inside_their_outlines(self):
+        self.assertEqual(header.moved("M1 2 3 4L5 6H7V8Q9 10 11 12Z", 100), "M101 2 103 4L105 6H107V8Q109 10 111 12Z")
+        self.assertEqual(header.moved("M61 -12v-31q0 -3 3 -3h13z", 100), "M161 -12v-31q0 -3 3 -3h13z")
+
+    def test_the_tower_comes_out_of_the_ground_with_its_windows_standing_still(self):
+        for draw in LAYOUTS:
+            for f in (facts(), quiet(560), facts({"2026-12-23": 1})):
+                svg = draw(f)
+                up, back = (int(re.search(r"@keyframes %s\{from\{transform:translateY\((-?\d+)px\)\}\}" % name, svg).group(1)) for name in ("grow", "stay"))
+                self.assertEqual(back, -up)  # as far as the edge of the clip goes up with the roof, the floors go back
+                self.assertRegex(svg, r"\.grow,\.stay\{animation:grow [^}]*\}\.stay\{animation-name:stay\}")
+                self.assertEqual(svg.count('<g class="grow"><g clip-path="url(#built)"><g class="stay">'), 2)  # the side and the front
+                self.assertGreater(up, f.total // f.size * header.FLOOR + 45)  # the lift shaft is 45 above the top floor
+                self.assertLessEqual(sum(header.GROW), header.START)
+
+    def test_nothing_that_moves_jumps(self):
+        for draw in LAYOUTS:
+            for f in (facts(), quiet(560)):
+                svg = draw(f)
+                frames = dict(re.findall(r"@keyframes ([\w-]+)\{((?:[^{}]*\{[^}]*\})+)\}", svg))
+                used = re.findall(r"[:,]([a-z][\w-]*) [\d.]+m?s ([^;},]*(?:\([^)]*\))?[^;},]*)", ";".join(re.findall(r"animation:[^}]*", svg)))
+                self.assertGreater(len(used), 30)
+                for name, how in used:
+                    if "step" in how:
+                        self.assertNotIn("transform", frames[name], name)
+        svg = header.wide(quiet(560))
+        for last, beats, seconds in (("", header.BEATS, min(header.ROUNDS)), ("-last", header.LAST_BEATS, header.LAST), ("-wash", header.WASH, header.WASH)):
+            for name in ("load", "robot", *(("sign1", "sign2") if last != "-wash" else ()), *(("bag1", "bag2", "bag3") if last == "-last" else ())):
+                at, frame = way(svg, name + last, beats), beats / seconds / 60
+                for i in range(int(beats / frame) - 1):
+                    if name == "robot" and last != "-wash" and not (outside(svg, last, i * frame, beats) and outside(svg, last, (i + 1) * frame, beats)):
+                        continue  # he is in the tower
+                    (x0, y0), (x1, y1) = at(i * frame), at((i + 1) * frame)
+                    falling = name.startswith("sign") and i * frame < 6
+                    self.assertLess(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** .5, 16 if falling else 8, (name + last, i * frame))
 
     def test_the_sandbags_come_out_of_the_tower_and_go_up_on_the_platform(self):
         for draw in LAYOUTS:
@@ -335,7 +409,7 @@ class BannerTest(unittest.TestCase):
                     if min(abs(second - turn) for turn in turns) > .01:
                         self.assertAlmostEqual(lift(second), 1, msg=second)
                         self.assertEqual(robot(second)[0], header.ROOF_DOOR)
-                first = re.search(r"sign1 \d+s linear ([\d.]+)s", svg).group(1)
+                first = re.search(r"sign1 \d+s \S+ ([\d.]+)s", svg).group(1)
                 self.assertEqual(float(first), header.START + header.WASH)  # the signs wait until he is done
 
     def test_days_after_the_last_day_are_left_out(self):
@@ -345,8 +419,8 @@ class BannerTest(unittest.TestCase):
         for tokens, trucks, partial in ((4 * 10 ** 11, 4, False), (TOKENS, 5, True), (0, 0, False), (6 * 10 ** 11, 6, False), (601 * 10 ** 9, 5, False)):
             for draw in LAYOUTS:
                 svg = draw(facts(tokens=tokens))
-                self.assertEqual(svg.count('href="#truck"'), trucks)
-                self.assertEqual('id="level"' in svg, partial)
+                self.assertEqual(cabs(svg), trucks)
+                self.assertEqual('id="empty"' in svg, partial)
 
     def test_on_a_phone_the_last_seven_days_stay_below_the_number_of_tokens(self):
         for total in range(14000, 60000, 900):
@@ -362,7 +436,7 @@ class BannerTest(unittest.TestCase):
                 svg = draw(facts(counts, tokens))
                 xml.dom.minidom.parseString(svg.encode())
                 width, ground = (1200, 444) if draw is header.wide else (600, 640)
-                for x in re.findall(r'\n<g fill="[^"]+" transform="translate\(([-0-9.]+) ', svg):
+                for x in re.findall(r'\n<(?:g|path) fill="[^"]+" transform="translate\(([-0-9.]+) ', svg):
                     self.assertTrue(20 <= float(x) < width, x)
                 self.assertGreater(ground + tower_top(svg), 35)  # the top of the crane is 35 above its cabin
 
