@@ -50,6 +50,11 @@ def way(svg, name, beats):
     return at
 
 
+def quiet(week, total=18800):
+    """A last week of `week` contributions, after four busy ones."""
+    return facts({(DAY - datetime.timedelta(days=34)).isoformat(): total - week, DAY.isoformat(): week})
+
+
 def outside(svg, last, beat, beats):
     """Whether the robot is seen, or inside the tower."""
     keys = re.findall(r"([\d.]+)%\{opacity:(\d)\}", re.search(r"@keyframes outside%s\{(.*?\})\}" % last, svg).group(1))
@@ -186,6 +191,74 @@ class BannerTest(unittest.TestCase):
                 self.assertEqual(len(offsets), 1, name)  # it lies still on the platform
                 drawn = tuple(map(float, re.search(r'<g class="%s" transform="translate\((\S+) (\S+)\)' % name, svg).groups()))
                 self.assertEqual(at(beats), drawn)
+
+    def test_a_week_is_quiet_below_two_fifths_of_the_four_before_it(self):
+        for week, expected in ((399, True), (400, False), (401, False)):
+            self.assertEqual(header.quiet_week(quiet(week, 4000 + week)), expected, week)
+        self.assertFalse(header.quiet_week(facts()))
+        self.assertFalse(header.quiet_week(facts({})))
+        self.assertFalse(header.quiet_week(facts({"2026-12-10": 4000, "2026-12-23": 1})))  # too little history
+        self.assertFalse(header.quiet_week(facts({"2026-10-01": 4000, "2026-12-23": 1})))  # nothing in the four weeks before
+
+    def test_only_the_floors_of_a_quiet_week_are_washed(self):
+        self.assertEqual([header.washed(quiet(week)) for week in (90, 560, 1030, 1500)], [1, 2, 3, 4])
+        self.assertEqual(header.washed(facts()), 0)
+        still = {(DAY - datetime.timedelta(days=34)).isoformat(): 18000, "2026-12-20": 500}
+        self.assertEqual(header.washed(facts(still)), 0)  # no contribution in the last three days: the crane stands still
+        for total in range(12, 60000, 37):
+            f = quiet((total - 1) // 11, total)
+            self.assertTrue(1 <= header.washed(f) <= 4 and f.total // f.size >= header.washed(f) + 9, total)  # the platform stays above the door
+        for draw in LAYOUTS:
+            self.assertEqual(draw(quiet(560)).count('class="grime" opacity="0"'), 7)
+            for word in ("grime", "-wash", "washes", 'class="wipe"'):
+                self.assertNotIn(word, draw(facts()))
+
+    def test_no_window_is_left_wet_or_dusty_behind_the_robot(self):
+        for draw in LAYOUTS:
+            for rows, week in enumerate((90, 560, 1030, 1500), 1):
+                svg, seconds = draw(quiet(week)), header.WASH
+                load, robot, seen = way(svg, "load-wash", seconds), way(svg, "robot-wash", seconds), set()
+                frames = re.search(r"@keyframes film-wash\{(.*?\})\}", svg).group(1)
+                water = [(float(share) * seconds / 100, int(up)) for share, up in re.findall(r"([\d.]+)%\{[^}]*scaleY\((\d)\)", frames)]
+                self.assertEqual((water[0][1], water[-1][1]), (0, 0))
+                for (start, before), (stop, after) in zip(water, water[1:]):
+                    if before or after:  # he stands still while there is water
+                        for at in (load, robot):
+                            self.assertEqual(at(start + .01), at(stop - .01))
+                for strip, clean in re.findall(r'class="grime" opacity="0" style="animation-duration:([\d.]+)s"><path d="M([\d.]+)', svg) or self.fail("no dust"):
+                    moment = float(strip) - header.START
+                    self.assertIn(1, [up for second, up in water if abs(second - moment) < .01])  # the water covers the strip when the dust goes
+                    x, feet = robot(moment)
+                    column = (x + header.POLE - 12) / 18
+                    self.assertAlmostEqual(column, round(column), places=3)
+                    self.assertEqual(float(clean), 3 + 18 * round(column) if round(column) else 0)
+                    self.assertEqual(feet - header.REACH, tower_top(svg) + header.JIB - 2 + rows * header.FLOOR)
+                    seen.add(round(column))
+                self.assertEqual(seen, set(range(7)))
+                self.assertEqual(svg.count("#6fd0ea"), 1)  # the only water is on his squeegee
+                self.assertIn('<g class="wipe" opacity="0"><g class="film"', svg)
+
+    def test_the_robot_comes_out_of_the_door_and_rides_on_the_platform(self):
+        for draw in LAYOUTS:
+            for week in (90, 560, 1030, 1500):
+                svg, seconds = draw(quiet(week)), header.WASH
+                load, robot = way(svg, "load-wash", seconds), way(svg, "robot-wash", seconds)
+                xml.dom.minidom.parseString(svg.encode())
+                self.assertEqual(svg.count('<g class="robot"'), 1)
+                self.assertEqual(svg.count('class="lids"'), 2)  # he and the operator, with one lens each
+                for name, at in (("load", load), ("robot", robot)):  # nothing jumps before or after the washing
+                    drawn = tuple(map(float, re.search(r'<g class="%s" transform="translate\((\S+) (\S+)\)' % name, svg).groups()))
+                    self.assertEqual((at(0), at(seconds)), (drawn, drawn), name)
+                for step in range(1, seconds * 20):
+                    second = step / 20
+                    (hook, platform), (x, feet) = load(second), robot(second)
+                    if 1.95 <= second <= 18.05:
+                        self.assertAlmostEqual(feet, platform, delta=.3, msg=second)
+                        self.assertLessEqual(abs(x - hook), 35.1, second)
+                    if outside(svg, "-wash", second, seconds) != outside(svg, "-wash", second - .05, seconds):
+                        self.assertEqual(x, header.ROOF_DOOR, second)
+                first = re.search(r"sign1 \d+s linear ([\d.]+)s", svg).group(1)
+                self.assertEqual(float(first), header.START + header.WASH)  # the signs wait until he is done
 
     def test_days_after_the_last_day_are_left_out(self):
         self.assertEqual(facts({**history(), "2026-12-24": 5000}), facts())
