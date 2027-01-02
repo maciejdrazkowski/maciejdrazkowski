@@ -190,6 +190,108 @@ class BannerTest(unittest.TestCase):
     def test_days_after_the_last_day_are_left_out(self):
         self.assertEqual(facts({**history(), "2026-12-24": 5000}), facts())
 
+    def test_a_quiet_week_is_a_maintenance_break(self):
+        self.assertEqual(header.BREAK_SHARE, 0.4)
+        day = datetime.date(2027, 1, 2)
+
+        def weeks(previous, last):
+            data = {(datetime.date(2026, 11, 1) + datetime.timedelta(days=i)).isoformat(): 0 for i in range(70)}
+            end = day
+            for i in range(7):
+                data[(end - datetime.timedelta(days=i)).isoformat()] = last // 7
+            data[end.isoformat()] += last - 7 * (last // 7)
+            previous_end = end - datetime.timedelta(days=7)
+            for week in range(4):
+                stop = previous_end - datetime.timedelta(days=7 * week)
+                for i in range(7):
+                    data[(stop - datetime.timedelta(days=i)).isoformat()] = previous // 7
+                data[stop.isoformat()] += previous - 7 * (previous // 7)
+            return data
+
+        self.assertTrue(header.on_break(facts(weeks(1000, 399), day=day)))
+        self.assertFalse(header.on_break(facts(weeks(1000, 400), day=day)))  # 40% is not below the share
+        self.assertFalse(header.on_break(facts(weeks(1000, 401), day=day)))
+        self.assertFalse(header.on_break(facts()))  # the golden week is a busy one
+        self.assertFalse(header.on_break(facts({})))
+        self.assertFalse(header.on_break(facts({"2026-12-20": 10, "2027-01-02": 1}, day=day)))  # too little history
+        empty = {(datetime.date(2026, 11, 1) + datetime.timedelta(days=i)).isoformat(): 0 for i in range(70)}
+        empty["2026-11-01"] = 5000
+        self.assertFalse(header.on_break(facts(empty, day=day)))  # four empty weeks are no baseline
+        live = {(datetime.date(2026, 11, 15) + datetime.timedelta(days=i)).isoformat(): 0 for i in range(49)}
+        for end, total in ((datetime.date(2026, 12, 5), 673), (datetime.date(2026, 12, 12), 2688),
+                           (datetime.date(2026, 12, 19), 4100), (datetime.date(2026, 12, 26), 5477), (day, 1107)):
+            for i in range(7):
+                live[(end - datetime.timedelta(days=i)).isoformat()] = total // 7
+            live[end.isoformat()] += total - 7 * (total // 7)
+        self.assertTrue(header.on_break(facts(live, day=day)))  # 1107 is 34% of the four previous weeks
+        quiet = facts(weeks(1000, 200), day=day)
+        for draw in LAYOUTS:
+            svg = draw(quiet)
+            self.assertIn('class="gondola"', svg)
+            self.assertIn("window-cleaning crew", svg)
+            self.assertIn("parked", svg)
+            self.assertNotIn('class="gondola"', draw(facts()))
+        phone = header.phone(quiet)
+        label = 340 + float(re.search(r'translate\(([-\d.]+) -[\d.]+\) scale\(0\.0360\)', phone).group(1))
+        # The phone label ends left of the crane platform, and starts right of the rank.
+        self.assertLessEqual(label + header.text_width("bold", "+" + header.big(quiet.week), 36, -.6), 340 + header.ASIDE - 38)
+        self.assertGreater(label, 36 + header.text_width("bold", "#%d" % quiet.rank, 50, -.9))
+        caption = 340 + float(re.search(r'translate\(([-\d.]+) -[\d.]+\) scale\(0\.0140\)', phone).group(1))
+        self.assertGreater(caption, 36 + header.text_width("bold", "#%d" % quiet.rank, 50, -.9))
+
+    def test_recent_week_dates_stay_when_a_quiet_week_leaves_them_close(self):
+        day = datetime.date(2027, 1, 2)
+        counts = {}
+        start = datetime.date(2026, 11, 1)
+        for i in range((day - start).days + 1):
+            counts[(start + datetime.timedelta(days=i)).isoformat()] = 80
+        for i in range(7):
+            counts[(day - datetime.timedelta(days=i)).isoformat()] = 20  # a short last week
+        f = facts(counts, day=day)
+        marks = header.week_marks(f)
+        labels = [header.short(mark[0]) for mark in marks]
+        self.assertEqual(labels[0], "Jan 2")
+        self.assertIn("Dec 26", labels)
+        jan, dec = marks[0], marks[1]
+        self.assertLess(dec[1] - jan[1], header.DATE_GAP)  # the ticks themselves are close
+        self.assertGreaterEqual(dec[2] - jan[2], header.TEXT_GAP)  # the names are not
+        svg = header.wide(f)
+        self.assertIn("M-7 %dh-9" % jan[1], svg)
+        self.assertIn("M-7 %dh-9" % dec[1], svg)
+        self.assertLess(header.DATE_RIGHT, header.ASIDE - 38)  # the names end left of the crane platform
+        svg = header.wide(f)
+        self.assertNotIn("M871.0 391.0h2.0v12.0h-2.0z", svg)  # no house mast beside the crane platform
+
+    def test_the_gondola_waits_at_the_roof_while_a_sign_falls(self):
+        day = datetime.date(2027, 1, 2)
+        data = {(datetime.date(2026, 11, 1) + datetime.timedelta(days=i)).isoformat(): 80 for i in range(63)}
+        for i in range(7):
+            data[(day - datetime.timedelta(days=i)).isoformat()] = 10
+        quiet = facts(data, day=day)
+        self.assertTrue(header.on_break(quiet))
+        svg = header.wide(quiet)
+        frames = re.search(r"@keyframes drop\{((?:[\d.]+%\{[^}]*\})+)\}", svg).group(1)
+        keys = [(float(share), float(y)) for share, y in re.findall(
+            r"([\d.]+)%\{transform:translate\([-\d.]+px,([-\d.]+)px\)", frames)]
+        roof = -(quiet.total // quiet.size) * header.FLOOR + 16
+        falls, _ = header.fall_spans()
+        for start, stop in falls:
+            share = 100 * ((start + stop) / 2) / 96
+            for (s0, y0), (s1, y1) in zip(keys, keys[1:]):
+                if s0 <= share <= s1:
+                    y = y0 + (y1 - y0) * ((share - s0) / (s1 - s0) if s1 > s0 else 0)
+                    self.assertAlmostEqual(y, roof, delta=1.5, msg=share)
+                    break
+            else:
+                self.fail(share)
+        floors = [int(n) for n in re.findall(r"@keyframes glass(\d+)\{", svg)]
+        self.assertTrue(floors)
+        glass = re.search(r"@keyframes glass%d\{(.+?)\}@keyframes" % min(floors), svg)
+        self.assertIsNotNone(glass)
+        self.assertIn("100%{opacity:0}", glass.group(1))
+        self.assertLess(header.FOOT + 22, -44)  # the hanging sign stays above a fallen works sign, stroke included
+        self.assertLess(header.FOOT + 13, -27)  # and the cradle itself stays above the door
+
     def test_only_a_part_of_a_load_is_drawn_as_a_partly_filled_drum(self):
         for tokens, trucks, partial in ((4 * 10 ** 11, 4, False), (TOKENS, 5, True), (0, 0, False), (6 * 10 ** 11, 6, False), (601 * 10 ** 9, 5, False)):
             for draw in LAYOUTS:

@@ -3,7 +3,8 @@
 
 A tower grows with every GitHub contribution and concrete trucks stand for the AI tokens. The tower counts all contributions so far, so it
 does not get lower on quiet days, they only stop it growing. The dates beside it show how fast it went up, and the floors of the last seven
-days are orange. On the roof a robot fights with two road signs, see signs()."""
+days are orange. On the roof a robot fights with two road signs, see signs(). A quiet week is a maintenance break: a gondola washes the left
+of the facade and the trucks stand still, see on_break()."""
 import datetime
 import json
 import math
@@ -29,6 +30,10 @@ START = 2.6                          # the scene on the roof, see signs(): the s
 ROUNDS, BEATS = (20, 15, 12, 10), 30  # seconds of the rounds after which the signs fall again, beats in a round
 LAST, LAST_BEATS = 29, 48            # the same for the last round, in which the sandbags come
 CREAM, ORANGE, SAGE, LIGHT, DARK, YELLOW = "#f6f2df", "#f0b080", "#b7d3c4", "#ffd9a8", "#0f2f2d", "#f2c14e"
+WASH, GLASS, FOAM = "#7fd3e8", "#d4f3f8", "#eef8fb"  # washing liquid, then the clean pane, and the foam
+BREAK_SHARE = 0.4                    # last 7 days below this share of the four previous weeks: a maintenance break
+DATE_RIGHT, DATE_GAP, TEXT_GAP = -104, 22, 20  # dates end left of the crane platform; ticks, then baselines
+WASH_COLS, GONDOLA, FOOT = 7, 30, -74  # columns the gondola reaches, its centre, and how far down it goes
 BARREL = "M5 -29L15 -42Q38 -56 51 -43L59 -30 54 -19 13 -19z"
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "glyphs.json"), encoding="utf-8") as _f:
     GLYPHS = json.load(_f)
@@ -152,6 +157,51 @@ def updated(f):
     return "updated " + short(f.last_day)
 
 
+def week_ending(f, end):
+    """Contributions on the seven days that end on `end`."""
+    start = end - datetime.timedelta(days=WEEK - 1)
+    return sum(count for day, count, _ in f.days if start <= day <= end)
+
+
+def on_break(f):
+    """A quiet week is a planned break when the last seven days are below BREAK_SHARE of the four previous full weeks. Too little history, or
+    four empty weeks, leave the site as it is: there is no busy stretch to compare with."""
+    if not f.days:
+        return False
+    prev_end = f.last_day - datetime.timedelta(days=WEEK)
+    prev_start = prev_end - datetime.timedelta(days=4 * WEEK - 1)
+    if f.days[0][0] > prev_start:
+        return False
+    weeks = [week_ending(f, prev_end - datetime.timedelta(days=WEEK * i)) for i in range(4)]
+    average = sum(weeks) / 4
+    return average > 0 and f.week < BREAK_SHARE * average
+
+
+def week_marks(f):
+    """Dates beside the tower, newest first: (day, tick y, text baseline). The three newest weeks stay even when a quiet week left them close,
+    and a close pair is pushed apart so both names stay readable. Older marks that would touch are left out."""
+    candidates, day = [], f.last_day
+    while f.days and day >= f.days[0][0] and len(candidates) < 10:
+        y = -f.floors(day) * FLOOR
+        if y < -8:
+            candidates.append((day, y))
+        day -= datetime.timedelta(days=WEEK)
+    kept = []
+    for i, (day, y) in enumerate(candidates):
+        if not kept or y - kept[-1][1] >= DATE_GAP or i < 3:
+            kept.append((day, y))
+        if len(kept) == 6:
+            break
+    marks, previous = [], None
+    for day, y in kept:
+        baseline = y + 6.5
+        if previous is not None and baseline - previous < TEXT_GAP:
+            baseline = previous + TEXT_GAP
+        marks.append((day, y, baseline))
+        previous = baseline
+    return marks
+
+
 # Drawing
 
 def text_width(font, value, size, spacing=0.0):
@@ -246,7 +296,8 @@ def tower(f):
         out.append('<path d="M50 0h32v-23h-32z" fill="%s"/><path d="M61 0v-23M71 0v-23" stroke="%s" stroke-width="2"/><path d="M44 -27h44v4h-44z" fill="%s"/>' % (
             LIGHT, DARK, CREAM))
     out.append(deck(top - 4, (f.total % f.size) / f.size))
-    return "".join(out), top
+    panes = [(floor, col, 4.5 + col * 9, 2 - (floor + 1) * FLOOR) for floor in built for col in range(WASH_COLS)]
+    return "".join(out), top, panes
 
 
 def deck(y, progress):
@@ -522,28 +573,83 @@ def speed_sign():
                     text("bold", "30", 0, -23.7, 12, "#1d2b22", -.4, "middle")])
 
 
+def panes(windows, color, extra=""):
+    return fill([(x, y, 6.5, 4.4) for _, _, x, y in windows], color, extra)
+
+
+def washing(windows, high):
+    """Floors the gondola has already passed, drawn clean, and the wet and foamy look of a floor while it is being washed. The drawn frame is
+    the one for reduced motion: the gondola half way down, the floors above it already clean."""
+    mid = high // 2
+    out = []
+    for floor in range(high):
+        row = [pane for pane in windows if pane[0] == floor]
+        done = floor >= mid
+        out.append('<g class="glass f%d"%s>%s</g>' % (floor, "" if done else ' opacity="0"', panes(row, GLASS)))
+        out.append('<g class="wet f%d" opacity="0">%s%s%s</g>' % (
+            floor, panes(row, WASH), fill([(x + 1.2, y - 1.1, 2.2, 1.6) for _, _, x, y in row], FOAM, ' fill-opacity=".9"'),
+            fill([(x + .6, y + 1.7, 5.2, .8) for _, _, x, y in row], FOAM, ' fill-opacity=".8"')))
+    return "".join(out)
+
+
+def cleaner(x):
+    """A window cleaner in the same vest and helmet as the robot on the roof."""
+    return '<g transform="translate(%.1f 0) scale(.92)">%s%s</g>' % (
+        x, vest(-4.2), head("lids"))
+
+
+def gondola(top):
+    """A suspended cradle on the left of the front, clear of the crane platform beside the tower. Drawn half way down, for reduced motion."""
+    mid, hang = top / 2, top - 16  # the ropes leave the davits just above the roof
+    length = mid - hang
+    sign, size = "MAINTENANCE", 7.2
+    width = text_width("sans", sign, size, .2) + 8
+    ropes = "".join('<g class="ropes" transform="translate(%d %.1f) scale(1 %.2f)">%s</g>' % (
+        GONDOLA, hang, length, line("M%d 0V1" % dx, CREAM, 1.4)) for dx in (-16, 16))
+    body = "".join([
+        '<path d="M-34 0h68v13h-68z" fill="#c9b48f" stroke="#12302e" stroke-width="1.2"/>',
+        '<path d="M-34 0h68v3.4h-68z" fill="%s"/>' % YELLOW,
+        cleaner(-12), cleaner(10),
+        line("M22 -3h12", "#dfe7e2", 1.8, ' stroke-linecap="round"'),
+        '<rect x="%.1f" y="13.4" width="%.1f" height="8.4" rx="1.2" fill="%s"/>' % (-width / 2, width, YELLOW),
+        text("sans", sign, 0, 19.8, size, "#1d2b22", .2, "middle"),
+    ])
+    deck = top - 4
+    davits = line("M%d %dv-12M%d %dv-12M%d %dH%d" % (GONDOLA - 16, deck, GONDOLA + 16, deck, GONDOLA - 16, hang, GONDOLA + 16), ORANGE, 1.8)
+    return davits + ropes + '<g class="gondola" transform="translate(%d %.1f)">%s</g>' % (GONDOLA, mid, body)
+
+
 def site(f, x, ground, dates, number, label, highest):
     """The tower with its crane, and what the last seven days added to it. `dates` marks how high it was week by week, `number` and `label`
     are the sizes of the texts, and `highest` is as far up as they may go."""
-    drawing, top = tower(f)
+    drawing, top, windows = tower(f)
+    high = -top // FLOOR
     busy = any(count for day, count, _ in f.days if (f.last_day - day).days < 3)
-    out = ['<g transform="translate(%d %d)">%s<g class="g">%s</g><g class="n">' % (x, ground, crane(top), drawing)]
+    pause = on_break(f)
+    wash = washing(windows, high) if pause and high else ""
+    out = ['<g transform="translate(%d %d)">%s<g class="g">%s</g><g class="n">%s' % (x, ground, crane(top), drawing, wash)]
     edge = -16
     if dates:
-        edge = -98
-        marks, day = [], f.last_day
-        while f.days and day >= f.days[0][0] and len(marks) < 6:
-            y = -f.floors(day) * FLOOR
-            if y < -8 and (not marks or y - marks[-1] >= 22):  # marks that would touch are left out
-                marks.append(y)
-                out.append(line("M-7 %dh-9" % y, CREAM, 1.8) + text("mono", short(day), -21, y + 6.5, 19, CREAM, -.4, "end"))
-            day -= datetime.timedelta(days=WEEK)
+        edge = -196
+        for day, y, baseline in week_marks(f):
+            out.append(line("M-7 %dh-9" % y, CREAM, 1.8) + text("mono", short(day), DATE_RIGHT, baseline, 19, CREAM, -.4, "end"))
     if f.week:
         low = -((f.total - f.week) // f.size) * FLOOR
         middle = max(highest, min((top + low) / 2 + 6, -136))  # above the board
+        # On a phone the crane platform passes beside the tower, so a break label stays left of it and splits onto two lines.
+        text_at = ASIDE - 38 - 6 if pause and not dates else edge - 14
+        week_size = 36 if pause and not dates else number
         out.append(line("M%d %dh-7V%dh7" % (edge + 7, top, max(low, top + 2)), ORANGE, 2.6))
-        out.append(text("bold", "+" + big(f.week), edge - 14, middle, number, CREAM, -.6, "end"))
-        out.append(text("sans", "last 7 days", edge - 14, middle + label + 5, label, ORANGE, 0, "end"))
+        out.append(text("bold", "+" + big(f.week), text_at, middle, week_size, CREAM, -.6, "end"))
+        if pause and not dates:
+            out.append(text("sans", "maintenance", text_at, middle + label + 5, 14, ORANGE, 0, "end"))
+            out.append(text("sans", "week", text_at, middle + label + 20, 14, ORANGE, 0, "end"))
+        else:
+            caption = "maintenance week" if pause else "last 7 days"
+            size = 14 if pause else label
+            out.append(text("sans", caption, text_at, middle + label + 5, size, ORANGE, 0, "end"))
+    if pause and high:
+        out.append(gondola(top))
     out.append("</g>%s</g>" % signs(top, busy))
     return "".join(out)
 
@@ -553,7 +659,8 @@ def convoy(f, x, y, scale):
     of trucks is rounded as in the legend."""
     trucks = round(f.tokens / f.load, 1)
     count = math.ceil(trucks)
-    out = ['<g transform="translate(%d %d) scale(%s)"><g class="convoy">' % (x, y, scale)]
+    parked = on_break(f)
+    out = ['<g transform="translate(%d %d) scale(%s)"><g class="convoy%s">' % (x, y, scale, " parked" if parked else "")]
     for i in range(count):
         share = min(1, trucks - i)
         drum = '<use href="#drum"/>'
@@ -561,9 +668,10 @@ def convoy(f, x, y, scale):
             level = 31 * share
             drum = ('<path d="%s" fill="%s" stroke="%s" stroke-width="1.8"/><clipPath id="level"><rect y="%.1f" width="64" height="%.1f"/></clipPath>'
                     '<g clip-path="url(#level)">%s</g>') % (BARREL, DARK, CREAM, -19 - level, level, drum)
-        out.append('<g transform="translate(%d)"><use href="#truck"/>%s</g>' % ((count - 1 - i) * TRUCK, drum))
-    if count:
-        out.append('<path d="M%d -22l62 -6v26l-62 -12z" fill="url(#beam)"/>' % ((count - 1) * TRUCK + 90))
+        lamp = '<rect x="87" y="-22" width="4" height="5" rx="1" fill="#6d847c"/>' if parked else ""
+        out.append('<g transform="translate(%d)"><use href="#truck"/>%s%s</g>' % ((count - 1 - i) * TRUCK, drum, lamp))
+    if count and not parked:
+        out.append('<path class="beam" d="M%d -22l62 -6v26l-62 -12z" fill="url(#beam)"/>' % ((count - 1) * TRUCK + 90))
     out.append("</g></g>")
     return "".join(out)
 
@@ -603,11 +711,11 @@ def caption(x, top, middle):
 def wide(f):
     width, height, ground = 1200, 520, 444
     body = [
-        sky(width, height, ground, ((20, 8, 1180, 30), (740, 30, 1180, 118), (930, 118, 1180, 230)), range(830, 936)),
+        sky(width, height, ground, ((20, 8, 1180, 30), (740, 30, 1180, 118), (930, 118, 1180, 230)), range(748, 936)),
         site(f, 936, ground, True, 46, 20, -ground),
         '<rect y="%d" width="%d" height="%d" fill="#0c2422"/><rect y="%d" width="%d" height="3" fill="%s"/>' % (ground, width, height - ground, ground, width, CREAM),
         line("M-10 %dH%d" % (ground + 17, width), SAGE, 2, ' stroke-opacity=".45" stroke-dasharray="26 18"'),
-        board(f, 664, ground, 1),
+        board(f, 572, ground, 1),
         convoy(f, 56, ground + 3, 1),
         text("sans", truck_legend(f), 56, ground + 53, 20, SAGE),
         text("sans", tower_legend(f), width - 40, ground + 53, 20, SAGE, 0, "end"),
@@ -651,10 +759,11 @@ def svg(f, width, height, glow, ground, body):
         '<title id="title">Maciej Drążkowski (Maciekod), construction entrepreneur, open-source design and build</title>',
         '<desc id="desc">A tower under construction, %s: %s GitHub contributions in total, %s in the last 7 days, best day %s with %s. '
         'Concrete trucks, %s: %s AI tokens, rank %d of %s on Tokscale, %s. '
-        'Two road signs, token works and a speed limit of 30, fall off the roof five times. A robot sets them up again, the last time with sandbags, and they stay.</desc>' % (
+        'Two road signs, token works and a speed limit of 30, fall off the roof five times. A robot sets them up again, the last time with sandbags, and they stay.%s</desc>' % (
             tower_legend(f), format(f.total, ","), format(f.week, ","), short(f.peak_day), format(f.peak, ","),
-            truck_legend(f), big(f.tokens), f.rank, format(f.users, ","), updated(f)),
-        style(),
+            truck_legend(f), big(f.tokens), f.rank, format(f.users, ","), updated(f),
+            " A quiet week: a window-cleaning crew washes the tower, and the concrete trucks are parked." if on_break(f) else ""),
+        style(f),
         defs(width, height, glow, ground),
         '<g clip-path="url(#c)">',
         *body,
@@ -685,15 +794,100 @@ def defs(width, height, glow, ground):
         '<path d="M61 -12v-31q0 -3 3 -3h13q3 0 5 3l7 13q1 2 1 4v14z" fill="url(#cab)"/>'
         '<path d="M69 -41h8q2 0 3 2l5 10h-16z" fill="#12302e"/><path d="M71 -39h4l-3 8h-1z" fill="#fff" fill-opacity=".25"/>'
         '<path d="M65 -26h4" stroke="#7d4f33" stroke-width="1.6"/><path d="M58 -11h33v4h-33z" fill="#33524c"/>'
-        '<rect x="87" y="-22" width="4" height="5" rx="1" fill="#fff3cf"/>%s</g>' % wheels,
+        '<rect class="lamp" x="87" y="-22" width="4" height="5" rx="1" fill="#fff3cf"/>%s</g>' % wheels,
         '<g id="drum"><path d="%s" fill="url(#mixer)"/><g clip-path="url(#barrel)"><path class="drum" fill="#d9824a" '
         'd="M-14 -16l16 -42h7l-16 42zM6 -16l16 -42h7l-16 42zM26 -16l16 -42h7l-16 42zM46 -16l16 -42h7l-16 42z"/></g></g>' % BARREL,
         "</defs>",
     ])
 
 
-def style():
+def fall_spans():
+    """Seconds in which the first road sign is in the air, once in each round."""
+    spans, at = [], START
+    for seconds, beats in [(seconds, BEATS) for seconds in ROUNDS] + [(LAST, LAST_BEATS)]:
+        spans.append((at + seconds * 2.9 / beats, at + seconds * 5.05 / beats))
+        at += seconds
+    return spans, at
+
+
+def gondola_y(t, roof, foot, falls, scene):
+    """Height of the cradle: at the roof while a sign falls, otherwise a slow descent, and back at the roof when the loop ends."""
+    t = t % scene
+    for start, stop in falls:
+        if start <= t <= stop:
+            return roof
+    previous = max((stop for _, stop in falls if stop < t), default=0)
+    following = min((start for start, _ in falls if start > t), default=scene)
+    climb = 1.6
+    if following - t < climb:
+        reached = min(1, max(0, (following - climb - previous) / 14))
+        return roof + (foot - roof) * reached * (following - t) / climb
+    return roof + (foot - roof) * min(1, max(0, (t - previous) / 14))
+
+
+def wash_times(falls, scene):
+    """Seconds keyed on the gondola path: a half-second step, and both edges of every fall so a short drop is not skipped."""
+    times = {0.0, float(scene)}
+    at = 0.0
+    while at < scene:
+        times.add(round(at, 2))
+        at += 0.5
+    for start, stop in falls:
+        times.update(t for t in (start - 1.6, start - 0.02, start, (start + stop) / 2, stop, stop + 0.04) if 0 <= t <= scene)
+    return sorted(times)
+
+
+def wash_style(f):
+    """The gondola waits at the roof while a road sign falls, then washes its way down, and climbs back before the next fall."""
+    high = f.total // f.size
+    if not on_break(f) or not high:
+        return ""
+    top = -high * FLOOR
+    mid, hang, foot, roof = top / 2, top - 16, FOOT, top + 16  # ropes leave the davits; the cradle stops above a fallen road sign
+    busy = any(count for day, count, _ in f.days if (f.last_day - day).days < 3)
+    falls, _ = fall_spans() if busy else ([], 0)  # a still roof has no falling signs to wait for
+    scene = 96
+    times = wash_times(falls, scene)
+    samples = [gondola_y(t, roof, foot, falls, scene) for t in times]
+    drop = "@keyframes drop{%s}" % "".join(
+        "%s%%{transform:translate(%dpx,%.1fpx)}" % (("%.2f" % (100 * t / scene)).rstrip("0").rstrip("."), GONDOLA, y)
+        for t, y in zip(times, samples))
+    ropes = "@keyframes ropes{%s}" % "".join(
+        "%s%%{transform:translate(%dpx,%.1fpx) scaleY(%.2f)}" % (
+            ("%.2f" % (100 * t / scene)).rstrip("0").rstrip("."), GONDOLA, hang, max(.05, (y - hang) / max(1.0, mid - hang)))
+        for t, y in zip(times, samples))
+    climb = scene - 1.6  # the last climb home, when the washed panes go back to the lit colour for the next loop
+    keys = []
+    for floor in range(high):
+        y = 2 - (floor + 1) * FLOOR
+        wet = glass = None
+        for t, gy in zip(times, samples):
+            if wet is None and gy + 13 >= y:  # the bottom of the cradle has reached the window row
+                wet = 100 * t / scene
+            if wet is not None and glass is None and gy >= y + 10:
+                glass = 100 * t / scene
+        if wet is None:
+            continue
+        glass = glass if glass is not None else min(99, wet + 8)
+        keys.append("@keyframes wet%d{0%%,%.2f%%{opacity:0}%.2f%%,%.2f%%{opacity:1}%.2f%%,100%%{opacity:0}}" % (
+            floor, wet, min(99, wet + .4), glass, min(99.5, glass + .4)))
+        keys.append("@keyframes glass%d{0%%,%.2f%%{opacity:0}%.2f%%,%.2f%%{opacity:1}%.2f%%,100%%{opacity:0}}" % (
+            floor, glass, min(99, glass + .5), 100 * climb / scene, min(99.5, 100 * (climb + .8) / scene)))
+        keys.append(".wet.f%d{animation:wet%d %ds linear}.glass.f%d{animation:glass%d %ds linear}" % (floor, floor, scene, floor, floor, scene))
+    clear = ["0%{opacity:1}"]
+    for start, stop in falls:
+        clear += ["%.2f%%{opacity:1}" % (100 * start / scene), "%.2f%%{opacity:0}" % (100 * (start + .04) / scene),
+                  "%.2f%%{opacity:0}" % (100 * stop / scene), "%.2f%%{opacity:1}" % (100 * (stop + .04) / scene)]
+    clear.append("100%{opacity:1}")
+    return (drop + ropes + "".join(keys) + "@keyframes clear{%s}" % "".join(clear) +
+            ".gondola{animation:drop %ds linear,clear %ds linear}.ropes{animation:ropes %ds linear,clear %ds linear}"
+            % (scene, scene, scene, scene))
+
+
+def style(f=None):
     change = ".job path{animation:leave %ds linear infinite backwards}.work path{animation:enter %ds linear infinite backwards}" % (CYCLE, CYCLE)
+    wash = wash_style(f) if f is not None else ""
+    parked = ".parked .drum{animation:none}.parked .lamp{fill:#6d847c}" if f is not None and on_break(f) else ""
     return (
         "<style>"
         ".g{transform-box:fill-box;transform-origin:50% 100%;animation:up 2s cubic-bezier(.2,.7,.2,1) backwards}"
@@ -706,6 +900,7 @@ def style():
         "@keyframes turn{to{transform:translateX(20px)}}@keyframes blink{50%{opacity:.25}}"
         "@keyframes leave{0%,33.3%{opacity:1}35.8%,85%{opacity:0}87.5%,to{opacity:1}}"
         "@keyframes enter{0%,35%{opacity:0}37.5%,83.3%{opacity:1}85.8%,to{opacity:0}}"
+        + wash + parked +
         "@media(prefers-reduced-motion:no-preference){.job,.work{transform:var(--line)}" + change + "}"
         "@media(prefers-reduced-motion:reduce){*{animation:none!important}}"
         "</style>"

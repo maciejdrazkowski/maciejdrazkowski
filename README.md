@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(max-width: 543px)" srcset="https://github.com/maciekod/maciekod/raw/banner/profile-header-phone.svg">
-    <img src="https://github.com/maciekod/maciekod/raw/banner/profile-header.svg" width="900" alt="Maciej Drążkowski (Maciekod) · Construction entrepreneur in Poland · Open-source design and build · a tower that grows with every GitHub contribution, trucks for the AI tokens, and a robot that keeps putting the road signs back on the roof until they stay">
+    <img src="https://github.com/maciekod/maciekod/raw/banner/profile-header.svg" width="900" alt="Maciej Drążkowski (Maciekod) · Construction entrepreneur in Poland · Open-source design and build · a tower that grows with every GitHub contribution, trucks for the AI tokens, a robot that keeps putting the road signs back on the roof until they stay, and in a quiet week a window-cleaning crew on a maintenance break">
   </picture>
 </p>
 
