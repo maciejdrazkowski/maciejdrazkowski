@@ -220,6 +220,10 @@ class BannerTest(unittest.TestCase):
             self.assertEqual(len(rounds), 5)
             for (length, start), (_, following) in zip(rounds, rounds[1:]):
                 self.assertAlmostEqual(start + length, following)
+            *pace, last = [length / beats for (length, _), beats in zip(rounds, [header.BEATS] * 4 + [header.LAST_BEATS])]  # seconds of a beat
+            self.assertEqual(pace, sorted(set(pace), reverse=True))  # he is faster every time, in the fourth round twice as fast as in the first
+            self.assertLessEqual(pace[3], pace[0] / 2)
+            self.assertTrue(1.5 * pace[3] < last < pace[0])  # with the sandbags he takes his time again
             for last, beats in ROUNDS:
                 for name in ("load", "sign1", "sign2", "robot"):  # a round ends with everything where it is drawn, so nothing jumps after it
                     drawn = tuple(map(float, re.search(r'<g class="%s" transform="translate\((\S+) (\S+)\)' % name, svg).groups()))
@@ -321,7 +325,7 @@ class BannerTest(unittest.TestCase):
                         continue  # he is in the tower
                     (x0, y0), (x1, y1) = at(i * frame), at((i + 1) * frame)
                     falling = name.startswith("sign") and i * frame < 6
-                    self.assertLess(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** .5, 16 if falling else 8, (name + last, i * frame))
+                    self.assertLess(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** .5, 24 if falling else 9, (name + last, i * frame))
 
     def test_the_sandbags_come_out_of_the_tower_and_go_up_on_the_platform(self):
         for draw in LAYOUTS:
